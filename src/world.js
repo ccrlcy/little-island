@@ -29,6 +29,19 @@ export const ISLAND_CONFIG = {
   }
 };
 
+// Shared world anchor coordinates (used by world props, Phase D activities & Phase E decor)
+export const WORLD_ANCHORS = {
+  cottage: { x: -6.0, z: -3.2, baseYOffset: -0.14, doorLocalZ: 2.16 },
+  teaBench: { x: -2.2, z: -0.6, rotY: -0.35 },
+  reflectBench: { x: 13.2, z: -8.6, rotY: 2.15 },
+  farmBed: { x: -2.4, z: 4.9, rotY: 0.22 },
+  rowMooring: { x: 8.2, z: 23.6 },
+  cat: { x: 2.65, z: 16.4, rotY: 0.55 },
+  pier: { x: 5.0, z: 17.4, deckY: 0.74, length: 10.25, halfWidth: 2.15 },
+  pathFlowers: { x: 2.6, z: 5.6 },
+  lighthouse: { x: 15.6, z: -12.0 }
+};
+
 export function getIslandTerrainHeight(x, z) {
   const [sx, sy, sz] = ISLAND_CONFIG.sandScale;
   const us = (x / sx) ** 2 + (z / sz) ** 2;
@@ -1063,12 +1076,12 @@ export function buildIslandWorld(scene) {
   const interactionSpots = [
     {
       id: "cottage",
-      name: "the cottage bench",
+      name: "the cottage tea bench",
       x: -3.2,
       z: 0.1,
       radius: 3.1,
-      action: "rest",
-      promptLabel: "REST"
+      action: "tea",
+      promptLabel: "TEA"
     },
     {
       id: "pier",
@@ -1086,7 +1099,7 @@ export function buildIslandWorld(scene) {
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(0.55, 0.72, 24),
       new THREE.MeshBasicMaterial({
-        color: spot.action === "fish" ? "#fff3c4" : "#ffffff",
+        color: spot.action === "fish" ? "#fff3c4" : spot.action === "tea" ? "#ffd9a8" : "#ffffff",
         side: THREE.DoubleSide,
         transparent: true,
         opacity: 0.46

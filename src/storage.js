@@ -88,6 +88,7 @@ export function createDefaultSaveState(existingGuestId = null) {
     stats: {
       totalFishCaught: 0,
       totalForaged: 0,
+      totalHarvested: 0,
       restCount: 0
     }
   };
@@ -167,6 +168,7 @@ export function sanitizeAndMigrateState(raw) {
   if (raw.stats && typeof raw.stats === "object") {
     base.stats.totalFishCaught = Math.max(0, Math.floor(Number(raw.stats.totalFishCaught) || 0));
     base.stats.totalForaged = Math.max(0, Math.floor(Number(raw.stats.totalForaged) || 0));
+    base.stats.totalHarvested = Math.max(0, Math.floor(Number(raw.stats.totalHarvested) || 0));
     base.stats.restCount = Math.max(0, Math.floor(Number(raw.stats.restCount) || 0));
   }
 
@@ -283,6 +285,15 @@ export function createGameStore(localAdapter = new LocalStorageAdapter()) {
     const delta = Math.max(1, Math.floor(Number(qty) || 1));
     state.inventory[itemId] = (state.inventory[itemId] || 0) + delta;
     state.stats.totalForaged += delta;
+    persistNow();
+    return state.inventory[itemId];
+  }
+
+  function recordHarvest(itemId, qty = 1) {
+    const delta = Math.max(1, Math.floor(Number(qty) || 1));
+    if (!itemId) return 0;
+    state.inventory[itemId] = (state.inventory[itemId] || 0) + delta;
+    state.stats.totalHarvested += delta;
     persistNow();
     return state.inventory[itemId];
   }
@@ -428,6 +439,7 @@ export function createGameStore(localAdapter = new LocalStorageAdapter()) {
     removeItem,
     recordFishCatch,
     recordForage,
+    recordHarvest,
     recordRest,
     setPlayerProfile,
     blockGuest,

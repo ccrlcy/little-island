@@ -1402,6 +1402,241 @@
       .brand span { font-size: 9px; }
       #stick-base { width: 102px; height: 102px; }
     }
+
+    /* ================= Phase D: Cozy Activities ================= */
+    #tea-panel {
+      position: fixed;
+      left: 50%;
+      bottom: max(86px, calc(env(safe-area-inset-bottom) + 74px));
+      transform: translate(-50%, 14px);
+      width: min(360px, calc(100vw - 28px));
+      padding: 15px 16px 14px;
+      border-radius: 22px;
+      background: #fbf7eeeb;
+      border: 1.5px solid #ffffff;
+      box-shadow: 0 18px 46px #12333833;
+      backdrop-filter: blur(14px);
+      color: #214449;
+      z-index: 6;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity .22s ease, transform .22s ease, visibility .22s ease;
+      text-align: center;
+    }
+    #tea-panel.open { opacity: 1; visibility: visible; pointer-events: auto; transform: translate(-50%, 0); }
+    .tea-title { font-size: 13px; font-weight: 850; letter-spacing: .03em; }
+    #tea-ambient { margin-top: 5px; font-size: 11px; line-height: 1.5; color: #5d7472; }
+    #tea-timer {
+      margin: 8px 0 10px;
+      font-size: 30px;
+      font-weight: 800;
+      letter-spacing: .08em;
+      color: #3a5c55;
+      font-variant-numeric: tabular-nums;
+    }
+    .tea-actions { display: flex; gap: 6px; justify-content: center; }
+    .tea-dur-btn, #tea-stand-btn {
+      padding: 9px 12px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .tea-dur-btn { border: 1px solid #e3d2b8; background: #fffdf7; color: #6a5338; }
+    .tea-dur-btn.active { border-color: #b9895f; background: #f5e7cf; color: #4c3a25; }
+    #tea-stand-btn { border: 0; background: #2d7770; color: #fff; box-shadow: 0 8px 18px #2d77703b; }
+
+    #reflect-bar {
+      position: fixed;
+      left: 50%;
+      bottom: max(30px, calc(env(safe-area-inset-bottom) + 22px));
+      transform: translate(-50%, 12px);
+      width: min(560px, calc(100vw - 24px));
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 10px 9px 14px;
+      border-radius: 999px;
+      background: #f8fbf6d6;
+      border: 1.5px solid #ffffffcc;
+      box-shadow: 0 16px 40px #12333833;
+      backdrop-filter: blur(16px);
+      color: #214449;
+      z-index: 7;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity .35s ease, transform .35s ease, visibility .35s ease;
+    }
+    #reflect-bar.open { opacity: 1; visibility: visible; pointer-events: auto; transform: translate(-50%, 0); }
+    .reflect-icon { font-size: 16px; flex-shrink: 0; }
+    #reflect-input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      outline: none;
+      background: transparent;
+      font-size: 12.5px;
+      color: #27494b;
+      font-weight: 600;
+      letter-spacing: .01em;
+    }
+    #reflect-input::placeholder { color: #7d9793; font-weight: 500; }
+    #reflect-exit-btn {
+      padding: 8px 14px;
+      border: 1px solid #cfe0da;
+      border-radius: 999px;
+      background: #ffffff;
+      color: #35605c;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      flex-shrink: 0;
+      touch-action: manipulation;
+    }
+
+    body.contemplating #hud,
+    body.contemplating .action-cluster,
+    body.contemplating #chat-toggle-btn,
+    body.contemplating #chat-drawer,
+    body.contemplating #mobile-controls,
+    body.contemplating #fishing-panel {
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+    #hud, .action-cluster, #chat-toggle-btn, #chat-drawer, #mobile-controls { transition: opacity .4s ease; }
+
+    #farm-panel {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -46%) scale(.98);
+      width: min(400px, calc(100vw - 24px));
+      padding: 14px 14px 13px;
+      border-radius: 22px;
+      background: #fbfdf8f2;
+      border: 1.5px solid #ffffff;
+      box-shadow: 0 22px 60px #12333840;
+      backdrop-filter: blur(14px);
+      color: #214449;
+      z-index: 8;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity .2s ease, transform .2s ease, visibility .2s ease;
+    }
+    #farm-panel.open { opacity: 1; visibility: visible; pointer-events: auto; transform: translate(-50%, -50%) scale(1); }
+    .farm-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .farm-title { font-size: 14px; font-weight: 850; letter-spacing: .02em; }
+    .farm-sub { margin-top: 2px; font-size: 10.5px; color: #5d7d78; font-weight: 600; }
+    #farm-close-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 1px solid #d4e5e2;
+      background: #ffffff;
+      color: #36595e;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    #farm-seeds { margin-top: 10px; display: flex; gap: 6px; }
+    .farm-seed-btn {
+      flex: 1;
+      padding: 8px 6px;
+      border-radius: 12px;
+      border: 1.5px solid #dbe9dd;
+      background: #ffffff;
+      color: #3e5e51;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .farm-seed-btn.active { border-color: #5aa06a; background: #e9f6e7; color: #265b36; }
+    #farm-plots { margin-top: 10px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+    .farm-plot {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      padding: 9px 4px 8px;
+      border-radius: 14px;
+      border: 1.5px solid #e2d3bd;
+      background: #f7efe2;
+      color: #5d4a35;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: transform .1s ease, border-color .15s ease;
+    }
+    .farm-plot:active { transform: scale(.97); }
+    .farm-plot-icon { font-size: 22px; line-height: 1.1; }
+    .farm-plot-label { font-size: 10px; font-weight: 800; letter-spacing: .01em; white-space: nowrap; }
+    .farm-plot-bar { width: 80%; height: 4px; border-radius: 999px; background: #e7dccb; overflow: hidden; }
+    .farm-plot-bar i { display: block; height: 100%; width: 0%; background: #6aa86d; border-radius: 999px; transition: width .25s linear; }
+    .farm-plot.growing { background: #f0f4e4; border-color: #cbd9b4; }
+    .farm-plot.ready { background: #e7f6e1; border-color: #7cb877; box-shadow: 0 4px 12px #4f8f5726; }
+
+    #row-bar {
+      position: fixed;
+      left: 50%;
+      bottom: max(30px, calc(env(safe-area-inset-bottom) + 22px));
+      transform: translate(-50%, 12px);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 10px 9px 16px;
+      border-radius: 999px;
+      background: #f7fcfbe6;
+      border: 1.5px solid #ffffff;
+      box-shadow: 0 14px 34px #12333830;
+      backdrop-filter: blur(14px);
+      color: #214449;
+      z-index: 7;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity .25s ease, transform .25s ease, visibility .25s ease;
+    }
+    #row-bar.open { opacity: 1; visibility: visible; pointer-events: auto; transform: translate(-50%, 0); }
+    #row-bar .row-label { font-size: 11.5px; font-weight: 800; letter-spacing: .02em; white-space: nowrap; }
+    #row-stop-btn {
+      padding: 8px 14px;
+      border: 0;
+      border-radius: 999px;
+      background: #2d7770;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 850;
+      letter-spacing: .04em;
+      cursor: pointer;
+      white-space: nowrap;
+      touch-action: manipulation;
+      box-shadow: 0 6px 16px #2d77703b;
+    }
+    body.tea-mode #mobile-controls,
+    body.tea-mode .action-cluster,
+    body.tea-mode #interact,
+    body.row-mode #mobile-controls,
+    body.row-mode .action-cluster,
+    body.row-mode #interact,
+    body.row-mode .hint,
+    body.farm-open #mobile-controls,
+    body.farm-open .action-cluster,
+    body.farm-open #interact,
+    body.farm-open .hint {
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+
+    @media (max-width: 540px) {
+      #tea-panel { bottom: max(24px, calc(env(safe-area-inset-bottom) + 16px)); }
+      #row-bar { bottom: max(24px, calc(env(safe-area-inset-bottom) + 16px)); }
+      .farm-plot-label { font-size: 9.5px; }
+    }
   </style>
   <script type="importmap">
     { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js" } }
@@ -1513,6 +1748,7 @@
         <button class="bag-tab active" data-bag-tab="all" type="button">ALL</button>
         <button class="bag-tab" data-bag-tab="fish" type="button">🐟 FISH</button>
         <button class="bag-tab" data-bag-tab="forage" type="button">🌼 FORAGED</button>
+        <button class="bag-tab" data-bag-tab="crop" type="button">🌱 CROPS</button>
       </div>
       <div id="bag-grid" class="modal-grid"></div>
       <div class="bag-footer">
@@ -1655,6 +1891,44 @@
       </div>
       <button id="travel-skip-btn" type="button">Skip</button>
     </div>
+  </div>
+
+  <!-- Phase D: Tea Timer Panel -->
+  <div id="tea-panel" role="dialog" aria-label="Tea time">
+    <div class="tea-title">🍵 차 마시기 · Tea time</div>
+    <div id="tea-ambient">따뜻한 차 한 잔, 바람 소리를 들으며 잠시 쉬어가요.</div>
+    <div id="tea-timer">05:00</div>
+    <div class="tea-actions">
+      <button class="tea-dur-btn active" data-min="5" type="button">5분</button>
+      <button class="tea-dur-btn" data-min="10" type="button">10분</button>
+      <button id="tea-stand-btn" type="button">일어나기 · Stand up</button>
+    </div>
+  </div>
+
+  <!-- Phase D: Reflection Minimal Bar -->
+  <div id="reflect-bar" role="dialog" aria-label="Reflection">
+    <span class="reflect-icon">🌅</span>
+    <input id="reflect-input" type="text" maxlength="120" placeholder="지금 이 순간을 한 줄로 남겨보세요..." autocomplete="off" />
+    <button id="reflect-exit-btn" type="button">Exit</button>
+  </div>
+
+  <!-- Phase D: 6-Plot Garden Bed Panel -->
+  <div id="farm-panel" role="dialog" aria-labelledby="farm-title">
+    <div class="farm-head">
+      <div>
+        <div class="farm-title" id="farm-title">🌱 작은 텃밭 · 6 plots</div>
+        <div class="farm-sub">씨앗을 고르고 밭을 눌러 심어요 · 30초 뒤 수확!</div>
+      </div>
+      <button id="farm-close-btn" type="button" aria-label="Close Farm">✕</button>
+    </div>
+    <div id="farm-seeds" aria-label="Seed selection"></div>
+    <div id="farm-plots" aria-label="Garden plots"></div>
+  </div>
+
+  <!-- Phase D: Rowboat Bar -->
+  <div id="row-bar" role="status" aria-live="polite">
+    <span class="row-label">🚣 섬 둘레 뱃놀이 중</span>
+    <button id="row-stop-btn" type="button">STOP · E</button>
   </div>
 
   <div id="intro">

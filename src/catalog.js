@@ -171,9 +171,40 @@ export const FORAGE_CATALOG = [
   }
 ];
 
-export const ALL_ITEMS = [...FISH_CATALOG, ...FORAGE_CATALOG];
+export const CROP_CATALOG = [
+  {
+    id: "strawberry",
+    name: "Garden Strawberry",
+    category: "crop",
+    icon: "🍓",
+    accent: "#e8667a",
+    rarity: "common",
+    description: "A sweet sun-ripened strawberry picked from the little garden bed."
+  },
+  {
+    id: "garden_herb",
+    name: "Cozy Garden Herb",
+    category: "crop",
+    icon: "🌿",
+    accent: "#6fae72",
+    rarity: "common",
+    description: "Fragrant fresh herb grown in your own sunny plot."
+  },
+  {
+    id: "sunflower",
+    name: "Little Sunflower",
+    category: "crop",
+    icon: "🌻",
+    accent: "#f3c64c",
+    rarity: "uncommon",
+    description: "A bright golden bloom that follows the island sun all day long."
+  }
+];
+
+export const ALL_ITEMS = [...FISH_CATALOG, ...FORAGE_CATALOG, ...CROP_CATALOG];
 export const ITEMS_BY_ID = Object.fromEntries(ALL_ITEMS.map((item) => [item.id, item]));
 export const FISH_BY_ID = Object.fromEntries(FISH_CATALOG.map((f) => [f.id, f]));
+export const CROPS_BY_ID = Object.fromEntries(CROP_CATALOG.map((c) => [c.id, c]));
 
 export function rollRandomFish(rng = Math.random) {
   const tiers = Object.values(RARITY_TIERS);

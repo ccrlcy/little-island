@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createActivities } from "./activities.js";
 import { createAmbientAudio } from "./audio.js";
 import { EMOTE_ICONS, EMOTE_LIST, SHIRT_PALETTE, createAvatarRig } from "./avatar.js";
 import { FISH_CATALOG, ITEMS_BY_ID, RARITY_TIERS } from "./catalog.js";
@@ -79,7 +80,6 @@ const {
   petCat,
   updateWorldProps
 } = buildIslandWorld(scene);
-
 // Cozy 3D Avatar (feet soles aligned precisely to local y = 0)
 const savedProfile = store.getState().player;
 const localRig = createAvatarRig({
@@ -295,7 +295,8 @@ function renderBagModal() {
   const totalAll = store.getTotalItemCount("all");
   const totalFish = store.getTotalItemCount("fish");
   const totalForage = store.getTotalItemCount("forage");
-  bagSummary.textContent = `${totalAll} items (${totalFish} fish · ${totalForage} foraged)`;
+  const totalCrop = store.getTotalItemCount("crop");
+  bagSummary.textContent = `${totalAll} items · ${totalFish} fish · ${totalForage} forage · ${totalCrop} crops`;
 
   for (const btn of bagTabBtns) {
     btn.classList.toggle("active", btn.dataset.bagTab === activeBagTab);
@@ -312,7 +313,9 @@ function renderBagModal() {
         ? "No fish in your bag yet. Cast your rod off the wooden pier!"
         : activeBagTab === "forage"
           ? "No foraged keepsakes yet. Explore the flower garden, beach shells, lavender hill, or pine grove!"
-          : "Your island bag is empty. Catch fish at the pier or gather flowers, shells, herbs, and mushrooms around the island!";
+          : activeBagTab === "crop"
+            ? "No crops yet. Visit the cottage garden bed and plant a seed!"
+            : "Your island bag is empty. Catch fish at the pier, gather flowers, shells, herbs, and mushrooms, or harvest crops from the cottage garden!";
     bagGrid.appendChild(empty);
     return;
   }
@@ -339,7 +342,7 @@ function renderBagModal() {
 
     const badge = document.createElement("span");
     badge.className = "codex-rarity";
-    badge.textContent = `${tier.label} · ${item.category === "fish" ? "FISH" : "FORAGE"}`;
+    badge.textContent = `${tier.label} · ${item.category === "fish" ? "FISH" : item.category === "crop" ? "CROP" : "FORAGE"}`;
     badge.style.color = tier.color;
     badge.style.background = tier.bg;
 
@@ -368,13 +371,15 @@ function renderBagModal() {
     const useBtn = document.createElement("button");
     useBtn.type = "button";
     useBtn.className = "bag-use-btn";
-    useBtn.textContent = item.category === "fish" ? "Release 1" : "Use 1";
+    useBtn.textContent = item.category === "fish" ? "Release 1" : item.category === "crop" ? "Enjoy 1" : "Use 1";
     useBtn.addEventListener("click", () => {
       if (store.removeItem(item.id, 1)) {
         showMessage(
           item.category === "fish"
             ? `🌊 Released 1 ${item.name} gently back into the sea.`
-            : `✨ Used 1 ${item.name}.`,
+            : item.category === "crop"
+              ? `😋 Enjoyed 1 ${item.name}. So fresh from the garden!`
+              : `✨ Used 1 ${item.name}.`,
           2000
         );
       }
@@ -460,6 +465,17 @@ const fishing = createFishingSystem({
   rightArm: rightArmGroup,
   onMessage: showMessage,
   onCatch: ({ species, lengthCm }) => store.recordFishCatch(species.id, lengthCm)
+});
+
+const activities = createActivities({
+  scene,
+  camera,
+  avatar,
+  localRig,
+  store,
+  onMessage: showMessage,
+  registerSpot: (spot) => interactionSpots.push(spot),
+  registerSolid: (circle) => solidCircles.push(circle)
 });
 
 let currentMoving = false;
@@ -925,6 +941,7 @@ const multiplayer = createMultiplayerClient({
     }
   },
   onIslandClosed: (msg) => {
+    activities.forceExit();
     if (boatTravel.isActive()) boatTravel.skip();
     if (closedDesc) {
       closedDesc.textContent =
@@ -997,6 +1014,7 @@ function returnToMyIsland() {
 
   activeIslandId = myIsland.islandId;
   isVisitingFriend = false;
+  activities.forceExit();
 
   const cleanUrl = new URL(window.location.href);
   cleanUrl.searchParams.delete("isle");
@@ -1051,12 +1069,13 @@ function isModalOpen() {
     onlineModal.classList.contains("open") ||
     safetyModal.classList.contains("open") ||
     Boolean(visibilityModal?.classList.contains("open")) ||
-    Boolean(islandClosedCard?.classList.contains("open"))
+    Boolean(islandClosedCard?.classList.contains("open")) ||
+    activities.isFarmOpen()
   );
 }
 
 function isOverlayBlockingMovement() {
-  return fishing.isActive() || boatTravel.isActive() || isModalOpen();
+  return fishing.isActive() || boatTravel.isActive() || activities.blocksMovement() || isModalOpen();
 }
 
 function triggerJump() {
@@ -1109,10 +1128,13 @@ document.querySelector("#jump-btn").addEventListener("click", triggerJump);
 document.querySelector("#wave-btn").addEventListener("click", triggerWave);
 
 window.addEventListener("keydown", (e) => {
+  const activeEl = document.activeElement;
   const isTextInputFocused =
-    document.activeElement === chatInput ||
-    document.activeElement === safetyReasonInput ||
-    document.activeElement === nicknameInput;
+    activeEl === chatInput ||
+    activeEl === safetyReasonInput ||
+    activeEl === nicknameInput ||
+    ((activeEl?.tagName === "INPUT" || activeEl?.tagName === "TEXTAREA") &&
+      Boolean(activeEl.closest("#reflect-bar, #farm-panel, #intro")));
 
   if (!isTextInputFocused && ["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
     e.preventDefault();
@@ -1124,7 +1146,20 @@ window.addEventListener("keydown", (e) => {
     return;
   }
 
+  if (activities.hasFocusMode()) {
+    if (!e.repeat) {
+      const typing = activeEl && (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA");
+      if (e.code === "Escape") activities.handleActionKey("Escape");
+      else if (e.code === "KeyE" && !typing) activities.handleActionKey("KeyE");
+    }
+    return;
+  }
+
   if (e.code === "Escape") {
+    if (activities.isFarmOpen()) {
+      activities.closeFarm();
+      return;
+    }
     if (visibilityModal?.classList.contains("open")) {
       toggleVisibilityModal(false);
       return;
@@ -1198,6 +1233,7 @@ window.addEventListener("blur", () => {
 
 function flushPositionOnExit() {
   if (!gameEntered) return;
+  if (activities.hasFocusMode()) return;
   store.updatePlayerPosition(avatar.position.x, avatar.position.z, yaw, true);
 }
 window.addEventListener("beforeunload", flushPositionOnExit);
@@ -1310,6 +1346,25 @@ function interact() {
   } else if (activePrompt.action === "rest") {
     store.recordRest();
     showMessage("☕ You take a peaceful rest on the cottage bench.");
+  } else if (activePrompt.action === "tea") {
+    keys.clear();
+    resetStick();
+    store.recordRest();
+    store.updatePlayerPosition(avatar.position.x, avatar.position.z, yaw, true);
+    activities.startInteraction("tea");
+  } else if (activePrompt.action === "reflect") {
+    keys.clear();
+    resetStick();
+    store.updatePlayerPosition(avatar.position.x, avatar.position.z, yaw, true);
+    activities.startInteraction("reflect");
+  } else if (activePrompt.action === "farm") {
+    keys.clear();
+    resetStick();
+    activities.startInteraction("farm");
+  } else if (activePrompt.action === "row") {
+    keys.clear();
+    resetStick();
+    activities.startInteraction("row");
   } else if (activePrompt.action === "pet") {
     petCat();
     ambientAudio.playMeow();
@@ -1355,6 +1410,31 @@ function update(dt, time) {
     });
     multiplayer.update(dt, time);
     updateWorldProps(dt, time, avatar.position);
+    return;
+  }
+
+  if (activities.hasFocusMode()) {
+    currentMoving = false;
+    interactionButton.classList.remove("visible");
+    activePrompt = null;
+    localRig.animatePose(time, {
+      moving: false,
+      onGround: true,
+      waving: false,
+      lockRightArm: false
+    });
+    activities.update(dt, time);
+    multiplayer.update(dt, time);
+    updateWorldProps(dt, time, avatar.position);
+    actionCooldown = Math.max(0, actionCooldown - dt);
+    const fm = activities.getFocusMode();
+    if (fm === "tea") {
+      desktopHint.textContent = "TEA TIME · PRESS E OR STAND UP WHEN READY";
+    } else if (fm === "row") {
+      desktopHint.textContent = "ROWING · PRESS E OR STOP TO RETURN TO THE PIER";
+    } else {
+      desktopHint.textContent = "";
+    }
     return;
   }
 
@@ -1436,6 +1516,7 @@ function update(dt, time) {
   fishing.update(dt, time);
   multiplayer.update(dt, time);
   updateWorldProps(dt, time, avatar.position);
+  activities.update(dt, time);
 
   actionCooldown = Math.max(0, actionCooldown - dt);
   activePrompt = fishing.isActive() ? null : nearestSpot();
@@ -1482,6 +1563,20 @@ function update(dt, time) {
 }
 
 updateHudCounters();
+
+// Lightweight read-only QA hook (prototype diagnostics)
+window.__littleIsland = {
+  avatar: () => ({
+    x: Number(avatar.position.x.toFixed(2)),
+    y: Number(avatar.position.y.toFixed(2)),
+    z: Number(avatar.position.z.toFixed(2)),
+    rotY: Number(avatar.rotation.y.toFixed(3))
+  }),
+  camera: () => camera.position.toArray().map((n) => Number(n.toFixed(2))),
+  focusMode: () => activities.getFocusMode(),
+  farm: () => activities.getFarmState().plots,
+  isVisiting: () => isVisitingFriend
+};
 
 let last = performance.now();
 function animate(now) {
