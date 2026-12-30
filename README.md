@@ -30,3 +30,11 @@ Three.js is loaded from jsDelivr via an import map. No backend, account system, 
 
 ## Status
 Stage 1 (stabilization), Stage 2 (fishing + codex), Stage 3 (foraging, bag, local save) implemented. Controls: WASD move, drag look, Space jump, E interact, I bag, C codex, Q wave. See PROJECT_HANDOFF.md.
+
+## Multiplayer Dev (Phase 4-1)
+Run with Cloudflare Workers + Durable Objects locally:
+```bash
+npm install
+npm run dev
+```
+Then open `http://localhost:8787` (or `?offline=1` for solo mode). Static `python3 -m http.server 8080` also works in solo mode.

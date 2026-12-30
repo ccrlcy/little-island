@@ -1,6 +1,8 @@
 import * as THREE from "three";
+import { SHIRT_PALETTE, createAvatarRig } from "./avatar.js";
 import { FISH_CATALOG, ITEMS_BY_ID, RARITY_TIERS } from "./catalog.js";
 import { createFishingSystem } from "./fishing.js";
+import { createMultiplayerClient } from "./multiplayer.js";
 import { createGameStore } from "./storage.js";
 import {
   buildIslandWorld,
@@ -48,12 +50,16 @@ const {
 } = buildIslandWorld(scene);
 
 // Cozy 3D Avatar (feet soles aligned precisely to local y = 0)
-const mat = (color, roughness = 0.9) => new THREE.MeshStandardMaterial({ color, roughness });
-const avatar = new THREE.Group();
-const visualRoot = new THREE.Group();
-avatar.add(visualRoot);
+const savedProfile = store.getState().player;
+const localRig = createAvatarRig({
+  shirtColor: savedProfile.shirtColor || "#e9f1d5",
+  nickname: savedProfile.nickname || "Islander",
+  showNametag: false
+});
+const avatar = localRig.root;
+const rightArmGroup = localRig.rightArm;
 
-const savedPos = store.getState().player.position;
+const savedPos = savedProfile.position;
 const initialX = savedPos ? savedPos.x : 0;
 const initialZ = savedPos ? savedPos.z : 1.5;
 avatar.position.set(initialX, getGroundHeight(initialX, initialZ), initialZ);
@@ -70,69 +76,6 @@ for (const obstacle of solidCircles) {
 }
 avatar.position.y = getGroundHeight(avatar.position.x, avatar.position.z);
 scene.add(avatar);
-
-const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.52, 6, 12), mat("#e9f1d5"));
-torso.position.y = 1.03;
-torso.castShadow = true;
-torso.receiveShadow = true;
-visualRoot.add(torso);
-
-const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.2, 10), mat("#f0be93"));
-neck.position.y = 1.48;
-visualRoot.add(neck);
-
-const head = new THREE.Mesh(new THREE.SphereGeometry(0.44, 18, 14), mat("#f4c49a"));
-head.position.y = 1.86;
-head.castShadow = true;
-visualRoot.add(head);
-
-const hair = new THREE.Mesh(
-  new THREE.SphereGeometry(0.46, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
-  mat("#59483d")
-);
-hair.position.set(0, 1.9, -0.03);
-hair.rotation.x = -0.12;
-hair.castShadow = true;
-visualRoot.add(hair);
-
-const face = new THREE.Group();
-face.position.set(0, 1.84, 0.4);
-visualRoot.add(face);
-for (const side of [-1, 1]) {
-  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), mat("#42332d", 0.5));
-  eye.position.set(side * 0.15, 0.02, 0.02);
-  face.add(eye);
-
-  const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), mat("#f2a494", 0.85));
-  cheek.position.set(side * 0.23, -0.07, -0.01);
-  cheek.scale.z = 0.4;
-  face.add(cheek);
-}
-
-const limbs = [];
-let rightArmGroup = null;
-for (const side of [-1, 1]) {
-  const leg = new THREE.Group();
-  leg.position.set(side * 0.2, 0.62, 0);
-  visualRoot.add(leg);
-
-  const legMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.36, 4, 8), mat("#5f877e"));
-  legMesh.position.y = -0.31;
-  legMesh.castShadow = true;
-  leg.add(legMesh);
-
-  const arm = new THREE.Group();
-  arm.position.set(side * 0.48, 1.34, 0);
-  visualRoot.add(arm);
-  if (side === 1) rightArmGroup = arm;
-
-  const armMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.36, 4, 8), mat("#f0be93"));
-  armMesh.position.y = -0.23;
-  armMesh.castShadow = true;
-  arm.add(armMesh);
-
-  limbs.push({ leg, arm, side });
-}
 
 // Initialize camera smoothly behind the avatar
 let yaw = savedPos ? savedPos.yaw : 0;
@@ -188,12 +131,43 @@ const bagTabBtns = document.querySelectorAll(".bag-tab");
 const saveIndicator = document.querySelector("#save-indicator");
 const resetSaveBtn = document.querySelector("#reset-save-btn");
 
+const onlineBtn = document.querySelector("#online-btn");
+const onlineModal = document.querySelector("#online-modal");
+const onlineCloseBtn = document.querySelector("#online-close-btn");
+const onlineList = document.querySelector("#online-list");
+const onlineSummary = document.querySelector("#online-summary");
+const onlineReconnectBtn = document.querySelector("#online-reconnect-btn");
+
+const nicknameInput = document.querySelector("#nickname-input");
+const swatchRow = document.querySelector("#color-swatches");
 const introEl = document.querySelector("#intro");
 const saveRestoredNote = document.querySelector("#save-restored-note");
 
 if (store.hasExistingSave()) {
   saveRestoredNote.classList.add("show");
 }
+
+let selectedShirtColor = savedProfile.shirtColor || SHIRT_PALETTE[0].color;
+nicknameInput.value = savedProfile.nickname || "";
+
+function renderColorSwatches() {
+  swatchRow.innerHTML = "";
+  for (const swatch of SHIRT_PALETTE) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "swatch-btn" + (swatch.color === selectedShirtColor ? " active" : "");
+    btn.style.background = swatch.color;
+    btn.title = swatch.label;
+    btn.ariaLabel = `${swatch.label} shirt`;
+    btn.addEventListener("click", () => {
+      selectedShirtColor = swatch.color;
+      localRig.setShirtColor(selectedShirtColor);
+      renderColorSwatches();
+    });
+    swatchRow.appendChild(btn);
+  }
+}
+renderColorSwatches();
 
 function isTouchLayout() {
   return touchMedia.matches || document.body.classList.contains("touch-mode");
@@ -440,8 +414,123 @@ const fishing = createFishingSystem({
   onCatch: ({ species, lengthCm }) => store.recordFishCatch(species.id, lengthCm)
 });
 
+let currentMoving = false;
+let latestOnlineSnapshot = { status: "solo", onlineCount: 1, remotePlayers: [] };
+
+function renderOnlineModal() {
+  const state = store.getState();
+  const { status, onlineCount, remotePlayers } = latestOnlineSnapshot;
+  onlineSummary.textContent =
+    status === "connected"
+      ? `${onlineCount} islander${onlineCount > 1 ? "s" : ""} on the island right now`
+      : status === "reconnecting"
+        ? "Reconnecting to island server..."
+        : "Solo mode · Offline or local static server";
+
+  onlineList.innerHTML = "";
+  const allRows = [
+    {
+      id: state.player.guestId,
+      nickname: state.player.nickname || "Islander",
+      color: selectedShirtColor,
+      isSelf: true
+    },
+    ...remotePlayers.map((p) => ({ ...p, isSelf: false }))
+  ];
+
+  for (const p of allRows) {
+    const row = document.createElement("div");
+    row.className = "online-player-row";
+    const left = document.createElement("div");
+    left.className = "online-player-left";
+    const dot = document.createElement("span");
+    dot.className = "online-dot";
+    dot.style.background = p.color || "#e9f1d5";
+    const name = document.createElement("span");
+    name.className = "online-name";
+    name.textContent = p.nickname || "Islander";
+    left.append(dot, name);
+    row.appendChild(left);
+    if (p.isSelf) {
+      const tag = document.createElement("span");
+      tag.className = "online-tag";
+      tag.textContent = "YOU";
+      row.appendChild(tag);
+    }
+    onlineList.appendChild(row);
+  }
+}
+
+const multiplayer = createMultiplayerClient({
+  scene,
+  getLocalProfile: () => {
+    const p = store.getState().player;
+    return {
+      guestId: p.guestId,
+      nickname: p.nickname || "Islander",
+      shirtColor: p.shirtColor || selectedShirtColor
+    };
+  },
+  getLocalPose: () => ({
+    x: avatar.position.x,
+    y: avatar.position.y,
+    z: avatar.position.z,
+    yaw: avatar.rotation.y,
+    moving: currentMoving,
+    waving: waveTime > 0
+  }),
+  onStatusChange: (snapshot) => {
+    latestOnlineSnapshot = snapshot;
+    onlineBtn.classList.remove("connected", "reconnecting");
+    if (snapshot.status === "connected") {
+      onlineBtn.classList.add("connected");
+      onlineBtn.textContent = `🟢 ${snapshot.onlineCount} ONLINE`;
+    } else if (snapshot.status === "reconnecting" || snapshot.status === "connecting") {
+      onlineBtn.classList.add("reconnecting");
+      onlineBtn.textContent = "🟡 CONNECTING";
+    } else {
+      onlineBtn.textContent = "⚪ SOLO";
+    }
+    if (onlineModal.classList.contains("open")) renderOnlineModal();
+  },
+  onPlayerEvent: (type, player) => {
+    if (!gameEntered) return;
+    const name = player?.nickname || "An islander";
+    if (type === "join") showMessage(`👋 ${name} arrived on the island.`, 2200);
+    if (type === "leave") showMessage(`⛵ ${name} left the island.`, 1800);
+  }
+});
+
+function toggleOnlineModal(forceOpen) {
+  if (!gameEntered) return;
+  const shouldOpen =
+    forceOpen !== undefined ? forceOpen : !onlineModal.classList.contains("open");
+  if (shouldOpen) {
+    codexModal.classList.remove("open");
+    bagModal.classList.remove("open");
+    renderOnlineModal();
+    onlineModal.classList.add("open");
+  } else {
+    onlineModal.classList.remove("open");
+  }
+}
+
+onlineBtn.addEventListener("click", () => toggleOnlineModal());
+onlineCloseBtn.addEventListener("click", () => toggleOnlineModal(false));
+onlineModal.addEventListener("click", (e) => {
+  if (e.target === onlineModal) toggleOnlineModal(false);
+});
+onlineReconnectBtn.addEventListener("click", () => {
+  multiplayer.retryConnect();
+  showMessage("Checking island server connection...", 1800);
+});
+
 function isModalOpen() {
-  return codexModal.classList.contains("open") || bagModal.classList.contains("open");
+  return (
+    codexModal.classList.contains("open") ||
+    bagModal.classList.contains("open") ||
+    onlineModal.classList.contains("open")
+  );
 }
 
 function isOverlayBlockingMovement() {
@@ -461,8 +550,17 @@ function triggerWave() {
 }
 
 document.querySelector("#enter").addEventListener("click", () => {
+  const chosenName = nicknameInput.value.trim();
+  store.setPlayerProfile({
+    nickname: chosenName,
+    shirtColor: selectedShirtColor
+  });
+  localRig.setShirtColor(selectedShirtColor);
+
   gameEntered = true;
   introEl.classList.add("hidden");
+  multiplayer.connect();
+
   if (store.hasExistingSave()) {
     showMessage(
       `Welcome back! ${store.getTotalItemCount("all")} items restored in your Island Bag.`
@@ -480,13 +578,17 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();
   }
   if (!gameEntered) {
-    if (e.code === "Enter" || e.code === "Space") {
+    if (e.code === "Enter" && document.activeElement !== nicknameInput) {
       document.querySelector("#enter").click();
     }
     return;
   }
 
   if (e.code === "Escape") {
+    if (onlineModal.classList.contains("open")) {
+      toggleOnlineModal(false);
+      return;
+    }
     if (bagModal.classList.contains("open")) {
       toggleBag(false);
       return;
@@ -743,30 +845,23 @@ function update(dt, time) {
   }
 
   const moving = moveWorld.lengthSq() > 0.008;
+  currentMoving = moving;
   if (moving) {
     const targetRot = Math.atan2(moveWorld.x, moveWorld.z);
     avatar.rotation.y = lerpAngle(avatar.rotation.y, targetRot, 1 - Math.exp(-14 * dt));
-    visualRoot.position.y = onGround ? Math.abs(Math.sin(time * 11)) * 0.05 : 0;
     store.updatePlayerPosition(avatar.position.x, avatar.position.z, yaw, false);
-  } else {
-    visualRoot.position.y = 0;
   }
 
   waveTime = Math.max(0, waveTime - dt);
-  const stride = moving && onGround ? Math.sin(time * 10.5) : 0;
-  for (const limb of limbs) {
-    limb.leg.rotation.x = stride * 0.62 * limb.side;
-    if (fishing.isMovementLocked() && limb.side === 1) continue;
-    if (waveTime > 0 && limb.side === 1) {
-      limb.arm.rotation.x = -2.45;
-      limb.arm.rotation.z = 0.45 + Math.sin(time * 14) * 0.32;
-    } else {
-      limb.arm.rotation.x = -stride * 0.48 * limb.side;
-      limb.arm.rotation.z = 0;
-    }
-  }
+  localRig.animatePose(time, {
+    moving,
+    onGround,
+    waving: waveTime > 0,
+    lockRightArm: fishing.isMovementLocked()
+  });
 
   fishing.update(dt, time);
+  multiplayer.update(dt, time);
   updateWorldProps(dt, time);
 
   actionCooldown = Math.max(0, actionCooldown - dt);

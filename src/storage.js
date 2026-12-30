@@ -16,6 +16,8 @@ export function createDefaultSaveState(existingGuestId = null) {
     updatedAt: new Date().toISOString(),
     player: {
       guestId: existingGuestId || generateGuestId(),
+      nickname: "",
+      shirtColor: "#e9f1d5",
       position: null
     },
     inventory: {},
@@ -36,6 +38,13 @@ export function sanitizeAndMigrateState(raw) {
   );
   base.revision = Number.isFinite(raw.revision) ? Math.max(0, Math.floor(raw.revision)) : 0;
   if (typeof raw.updatedAt === "string") base.updatedAt = raw.updatedAt;
+
+  if (typeof raw.player?.nickname === "string") {
+    base.player.nickname = raw.player.nickname.replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 16);
+  }
+  if (typeof raw.player?.shirtColor === "string" && /^#[0-9a-f]{6}$/i.test(raw.player.shirtColor)) {
+    base.player.shirtColor = raw.player.shirtColor.toLowerCase();
+  }
 
   // Restore saved walkable position if valid numbers
   const pos = raw.player?.position;
@@ -285,6 +294,19 @@ export function createGameStore(localAdapter = new LocalStorageAdapter()) {
     }
   }
 
+  function setPlayerProfile({ nickname, shirtColor }) {
+    if (typeof nickname === "string") {
+      state.player.nickname = nickname
+        .replace(/[\u0000-\u001f\u007f<>]/g, "")
+        .trim()
+        .slice(0, 16);
+    }
+    if (typeof shirtColor === "string" && /^#[0-9a-f]{6}$/i.test(shirtColor)) {
+      state.player.shirtColor = shirtColor.toLowerCase();
+    }
+    persistNow();
+  }
+
   function resetSave() {
     clearTimeout(dirtyPositionTimer);
     dirtyPositionTimer = null;
@@ -313,6 +335,7 @@ export function createGameStore(localAdapter = new LocalStorageAdapter()) {
     recordFishCatch,
     recordForage,
     recordRest,
+    setPlayerProfile,
     updatePlayerPosition,
     getInventoryEntries,
     getTotalItemCount,

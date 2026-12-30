@@ -2,7 +2,7 @@
 
 > 이 문서는 다른 AI 코딩 도구 또는 개발자가 프로젝트를 이어받을 수 있도록 기획, 기술 구조, 현재 구현 상태, 미완료 항목 및 작업 원칙을 정리한 기준 문서다.
 >
-> 최종 갱신: 2026-12-30 (Stage 1~3 반영)
+> 최종 갱신: 2026-12-30 (Stage 4-1 반영)
 
 ## 1. 프로젝트 개요
 
@@ -195,8 +195,8 @@ Three.js를 CDN에서 불러오므로 인터넷 연결이 필요하다.
 
 ### Phase 3 — 소셜 및 멀티플레이
 - [ ] 익명 또는 계정 기반 사용자 식별 설계
-- [ ] 실시간 멀티플레이 네트워크 구조
-- [ ] 다른 플레이어 아바타 동기화
+- [x] 실시간 멀티플레이 네트워크 구조 (Cloudflare Workers + SQLite-backed Durable Objects `IslandRoom` WebSocket Hibernation API)
+- [x] 다른 플레이어 아바타 동기화 (닉네임·상의 색상·위치·회전·걷기/손흔들기 애니메이션)
 - [ ] 채팅 또는 안전한 이모트 소셜
 - [ ] 플레이어 데이터 서버 저장
 - [ ] 신고/차단/안전 기능
@@ -256,3 +256,12 @@ Three.js를 CDN에서 불러오므로 인터넷 연결이 필요하다.
 - `src/main.js`: 입력, 카메라, 충돌, HUD, 가방/도감 UI
 
 미해결/미검증: 실제 모바일 기기 테스트, 사운드는 WebAudio 합성(임시), 캐릭터는 기본 도형(임시), 충돌은 원형 근사, 멀티플레이/소셜/꾸미기/수익화 미구현.
+
+## 13. 구현 현황 업데이트 (Stage 4-1: 실시간 소셜)
+
+- `wrangler.jsonc`, `package.json`, `.assetsignore`: Cloudflare Workers + Static Assets + `new_sqlite_classes` Durable Object(`IslandRoom`) 설정 (무료 플랜 호환)
+- `worker/index.js`: `/ws`, `/api/health`, `/api/island/status` 및 정적 에셋 라우팅
+- `worker/island-room.js`: WebSocket Hibernation API 기반 방별 접속자 관리, `welcome`/`join`/`state`/`profile`/`leave` 브로드캐스트, 동일 `guestId` 재접속 시 기존 소켓 정리
+- `src/avatar.js`: 로컬/원격 플레이어 공용 3D 아바타 및 닉네임 스프라이트 네임태그
+- `src/multiplayer.js`: WebSocket 클라이언트, 지수 백오프 재접속, 스로틀링(~13Hz) 위치 동기화, 미연결/오프라인 시 싱글플레이(`⚪ SOLO`) 자동 폴백
+- `src/storage.js`, `index.html`, `src/main.js`: 닉네임·상의 색상 로컬 저장 및 접속자 목록 모달(`#online-modal`)
