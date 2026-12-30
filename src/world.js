@@ -335,11 +335,11 @@ export function buildIslandWorld(scene) {
   });
   const grassTex = createSurfaceTexture({
     baseHex: "#7fad73",
-    speckColors: ["#68965d", "#8ebe7f", "#9dcc88", "#5d8755"],
-    repeat: 9,
+    speckColors: ["#72a067", "#8bbb7d", "#99c686", "#6a9661"],
+    repeat: 7,
     seed: 707,
-    count: 2800,
-    streak: true
+    count: 3200,
+    streak: false
   });
   const stoneTex = createSurfaceTexture({
     baseHex: "#d7c8a5",
@@ -385,12 +385,23 @@ export function buildIslandWorld(scene) {
     seed: 818
   });
 
+  // Planar top-down XZ UVs prevent radial pole pinching at the center of the island dome
+  function applyPlanarTopUVs(geo) {
+    const pos = geo.attributes.position;
+    const uv = geo.attributes.uv;
+    for (let i = 0; i < pos.count; i++) {
+      uv.setXY(i, pos.getX(i) * 0.5 + 0.5, pos.getZ(i) * 0.5 + 0.5);
+    }
+    uv.needsUpdate = true;
+    return geo;
+  }
+
   // Island terrain domes (sand + grass)
   const island = new THREE.Group();
   scene.add(island);
 
   const sand = new THREE.Mesh(
-    new THREE.SphereGeometry(1, 64, 32),
+    applyPlanarTopUVs(new THREE.SphereGeometry(1, 64, 32)),
     new THREE.MeshStandardMaterial({ map: sandTex, roughness: 0.94 })
   );
   sand.scale.set(...ISLAND_CONFIG.sandScale);
@@ -399,7 +410,7 @@ export function buildIslandWorld(scene) {
   island.add(sand);
 
   const grass = new THREE.Mesh(
-    new THREE.SphereGeometry(1, 64, 32),
+    applyPlanarTopUVs(new THREE.SphereGeometry(1, 64, 32)),
     new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.92 })
   );
   grass.scale.set(...ISLAND_CONFIG.grassScale);
@@ -1325,43 +1336,46 @@ export function buildIslandWorld(scene) {
     wingPivotR.add(tipR);
     gull.add(wingPivotR);
 
-    gull.scale.setScalar(0.85 + (i % 2) * 0.18);
+    gull.scale.setScalar(1.15 + (i % 2) * 0.22);
     scene.add(gull);
     seagulls.push({
       group: gull,
       wingL: wingPivotL,
       wingR: wingPivotR,
-      cx: i < 2 ? 4 : 13,
-      cz: i < 2 ? 2 : -10,
-      rx: 13 + i * 3.2,
-      rz: 11 + i * 2.5,
-      height: 11.5 + (i % 3) * 2.4,
+      cx: i < 2 ? 2 : 11,
+      cz: i < 2 ? 3 : -8,
+      rx: 8.5 + i * 2.0,
+      rz: 7.2 + i * 1.6,
+      height: 6.8 + (i % 3) * 1.65,
       speed: 0.24 + (i % 3) * 0.05,
       phase: i * 1.57
     });
   }
 
-  // 7. Three tiny fluttering butterflies over the meadow/garden
+  // 7. Three fluttering butterflies over the meadow/garden
   const butterflies = [];
-  const bfColors = ["#ffd97d", "#f7b2c4", "#b8e4f0"];
+  const bfColors = ["#ffd24c", "#ff9eb8", "#84d9f0"];
   const bfSpots = [
     [gardenX, gardenZ],
     [-1.5, 4.2],
     [6.5, 9.2]
   ];
+  const bfBodyMat = new THREE.MeshBasicMaterial({ color: "#4e3e35" });
   for (let i = 0; i < 3; i++) {
     const bf = new THREE.Group();
     const wMat = new THREE.MeshBasicMaterial({
       color: bfColors[i],
       side: THREE.DoubleSide
     });
-    const wL = new THREE.Mesh(new THREE.CircleGeometry(0.085, 6), wMat);
-    wL.position.x = -0.065;
+    const wL = new THREE.Mesh(new THREE.CircleGeometry(0.155, 6), wMat);
+    wL.position.x = -0.115;
     wL.rotation.x = Math.PI / 2;
-    const wR = new THREE.Mesh(new THREE.CircleGeometry(0.085, 6), wMat);
-    wR.position.x = 0.065;
+    const wR = new THREE.Mesh(new THREE.CircleGeometry(0.155, 6), wMat);
+    wR.position.x = 0.115;
     wR.rotation.x = Math.PI / 2;
-    bf.add(wL, wR);
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), bfBodyMat);
+    body.scale.z = 2.1;
+    bf.add(wL, wR, body);
     scene.add(bf);
     butterflies.push({
       group: bf,
@@ -1369,7 +1383,7 @@ export function buildIslandWorld(scene) {
       wR,
       cx: bfSpots[i][0],
       cz: bfSpots[i][1],
-      baseY: getGroundHeight(bfSpots[i][0], bfSpots[i][1]) + 0.95,
+      baseY: getGroundHeight(bfSpots[i][0], bfSpots[i][1]) + 1.05,
       phase: i * 2.1
     });
   }

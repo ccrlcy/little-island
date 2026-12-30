@@ -230,9 +230,9 @@ export function createAvatarRig({ shirtColor = "#e9f1d5", nickname = "", showNam
   sweater.receiveShadow = true;
   bodyGroup.add(sweater);
 
-  const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.31, 16, 12), shirtMat);
-  shoulders.position.y = 0.95;
-  shoulders.scale.set(1.06, 0.52, 0.92);
+  const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12), shirtMat);
+  shoulders.position.y = 0.94;
+  shoulders.scale.set(1.12, 0.56, 0.95);
   shoulders.castShadow = true;
   bodyGroup.add(shoulders);
 
@@ -289,14 +289,19 @@ export function createAvatarRig({ shirtColor = "#e9f1d5", nickname = "", showNam
     shoe.castShadow = true;
     leg.add(shoe);
 
-    // Arms with sweater sleeves & rounded hands (hand center aligns at y = -0.34 for fishing rod)
+    // Arms with rounded shoulder cap, sweater sleeves & hands (hand center aligns at y = -0.34 for fishing rod)
     const arm = new THREE.Group();
-    arm.position.set(side * 0.37, armBaseY, 0);
+    arm.position.set(side * 0.35, armBaseY, 0);
     visualRoot.add(arm);
     if (side === 1) rightArm = arm;
 
-    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.085, 0.24, 10), shirtMat);
-    sleeve.position.y = -0.12;
+    const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.104, 12, 10), shirtMat);
+    shoulderCap.position.y = -0.01;
+    shoulderCap.castShadow = true;
+    arm.add(shoulderCap);
+
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.096, 0.088, 0.25, 12), shirtMat);
+    sleeve.position.y = -0.13;
     sleeve.castShadow = true;
     arm.add(sleeve);
 
@@ -320,13 +325,14 @@ export function createAvatarRig({ shirtColor = "#e9f1d5", nickname = "", showNam
   head.receiveShadow = true;
   headGroup.add(head);
 
-  // Cozy Hair (back cap + side locks + soft bangs)
+  // Cozy Hair (oversized scaled cap to avoid z-fighting with head + side locks + bangs)
   const hairCap = new THREE.Mesh(
-    new THREE.SphereGeometry(0.468, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.58),
+    new THREE.SphereGeometry(0.476, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.64),
     hairMat
   );
-  hairCap.position.set(0, 0.47, -0.03);
-  hairCap.rotation.x = -0.18;
+  hairCap.position.set(0, 0.455, -0.028);
+  hairCap.scale.set(1.06, 0.99, 1.04);
+  hairCap.rotation.x = -0.22;
   hairCap.castShadow = true;
   headGroup.add(hairCap);
 
