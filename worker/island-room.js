@@ -1,6 +1,11 @@
 import { DurableObject } from "cloudflare:workers";
 
 const MAX_ROOM_PLAYERS = 30;
+const MAX_CHAT_HISTORY = 20;
+const MAX_STORED_REPORTS = 100;
+const CHAT_COOLDOWN_MS = 1000;
+const REPORT_DEDUP_WINDOW_MS = 5 * 60 * 1000;
+
 const ALLOWED_COLORS = new Set([
   "#e9f1d5",
   "#f6d4c8",
@@ -9,6 +14,13 @@ const ALLOWED_COLORS = new Set([
   "#dfd3f2",
   "#d5ecd8"
 ]);
+
+const ALLOWED_EMOTES = new Set(["wave", "fish", "shell", "heart", "coffee"]);
+
+const PROFANITY_PATTERNS = [
+  /\b(fuck|shit|bitch|asshole|bastard|dick|cunt|slut|whore)\b/gi,
+  /(시발|씨발|ㅅㅂ|ㅆㅂ|병신|ㅂㅅ|개새끼|새끼|존나|ㅈㄴ|미친놈|미친년|꺼져|닥쳐|느금마)/g
+];
 
 function sanitizeNickname(raw) {
   if (typeof raw !== "string") return "Islander";
@@ -23,6 +35,28 @@ function sanitizeColor(raw) {
   return "#e9f1d5";
 }
 
+function sanitizeChatText(raw, maxLen = 120) {
+  if (typeof raw !== "string") return "";
+  return raw
+    .replace(/[\u0000-\u001f\u007f<>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLen);
+}
+
+function maskProfanity(text) {
+  let out = text;
+  for (const pattern of PROFANITY_PATTERNS) {
+    out = out.replace(pattern, "***");
+  }
+  return out;
+}
+
+function sanitizeIsland(raw) {
+  if (typeof raw !== "string") return "main";
+  return raw.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32) || "main";
+}
+
 function clampNum(val, min, max, fallback) {
   const n = Number(val);
   if (!Number.isFinite(n)) return fallback;
@@ -32,6 +66,20 @@ function clampNum(val, min, max, fallback) {
 export class IslandRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
+    this.recentChats = [];
+    this.lastChatByGuest = new Map();
+
+    ctx.blockConcurrencyWhile(async () => {
+      this.ctx.storage.sql.exec(`
+        CREATE TABLE IF NOT EXISTS reports (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          reporter_id TEXT NOT NULL,
+          target_id TEXT NOT NULL,
+          reason TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        )
+      `);
+    });
   }
 
   /**
@@ -65,7 +113,9 @@ export class IslandRoom extends DurableObject {
 
     const url = new URL(request.url);
     const guestIdRaw = url.searchParams.get("guestId") || "";
-    const guestId = guestIdRaw.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40) || `guest_${crypto.randomUUID().slice(0, 8)}`;
+    const guestId =
+      guestIdRaw.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40) ||
+      `guest_${crypto.randomUUID().slice(0, 8)}`;
 
     // Enforce room capacity (excluding same guestId reconnecting)
     const existingForGuest = this.ctx.getWebSockets(guestId);
@@ -99,6 +149,8 @@ export class IslandRoom extends DurableObject {
       yaw: clampNum(url.searchParams.get("yaw"), -Math.PI * 2, Math.PI * 2, 0),
       moving: false,
       waving: false,
+      lastChatAt: 0,
+      lastStateAt: 0,
       updatedAt: Date.now()
     };
 
@@ -120,8 +172,9 @@ export class IslandRoom extends DurableObject {
       JSON.stringify({
         type: "welcome",
         selfId: guestId,
-        island: url.searchParams.get("island") || "main",
-        players: others
+        island: sanitizeIsland(url.searchParams.get("island")),
+        players: others,
+        recentChats: this.recentChats
       })
     );
 
@@ -150,6 +203,9 @@ export class IslandRoom extends DurableObject {
     }
 
     if (msg.type === "state") {
+      const now = Date.now();
+      if (now - (current.lastStateAt || 0) < 50) return;
+
       const next = {
         ...current,
         x: clampNum(msg.x, -28, 28, current.x),
@@ -158,7 +214,8 @@ export class IslandRoom extends DurableObject {
         yaw: clampNum(msg.yaw, -Math.PI * 4, Math.PI * 4, current.yaw),
         moving: Boolean(msg.moving),
         waving: Boolean(msg.waving),
-        updatedAt: Date.now()
+        lastStateAt: now,
+        updatedAt: now
       };
       ws.serializeAttachment(next);
       this.broadcast(
@@ -193,6 +250,106 @@ export class IslandRoom extends DurableObject {
           color: next.color
         },
         ws
+      );
+      return;
+    }
+
+    if (msg.type === "chat") {
+      const now = Date.now();
+      const prevChatAt = Math.max(
+        current.lastChatAt || 0,
+        this.lastChatByGuest.get(current.id) || 0
+      );
+      if (now - prevChatAt < CHAT_COOLDOWN_MS) {
+        ws.send(
+          JSON.stringify({
+            type: "error",
+            code: "rate_limited",
+            retryAfterMs: CHAT_COOLDOWN_MS - (now - prevChatAt)
+          })
+        );
+        return;
+      }
+
+      const cleaned = sanitizeChatText(msg.text, 120);
+      if (!cleaned) return;
+      const masked = maskProfanity(cleaned);
+
+      this.lastChatByGuest.set(current.id, now);
+      ws.serializeAttachment({ ...current, lastChatAt: now });
+
+      const chatEvent = {
+        type: "chat",
+        id: current.id,
+        nickname: current.nickname,
+        color: current.color,
+        text: masked,
+        ts: now
+      };
+
+      this.recentChats.push(chatEvent);
+      if (this.recentChats.length > MAX_CHAT_HISTORY) {
+        this.recentChats.shift();
+      }
+
+      this.broadcast(chatEvent);
+      return;
+    }
+
+    if (msg.type === "emote") {
+      const emote = typeof msg.emote === "string" ? msg.emote.trim().toLowerCase() : "";
+      if (!ALLOWED_EMOTES.has(emote)) return;
+
+      this.broadcast({
+        type: "emote",
+        id: current.id,
+        nickname: current.nickname,
+        emote,
+        ts: Date.now()
+      });
+      return;
+    }
+
+    if (msg.type === "report") {
+      const targetId =
+        typeof msg.targetId === "string"
+          ? msg.targetId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40)
+          : "";
+      if (!targetId || targetId === current.id) return;
+
+      const reason = sanitizeChatText(msg.reason, 120) || "Inappropriate behavior";
+      const now = Date.now();
+      const cutoff = now - REPORT_DEDUP_WINDOW_MS;
+
+      const existing = this.ctx.storage.sql
+        .exec(
+          "SELECT id FROM reports WHERE reporter_id = ? AND target_id = ? AND created_at > ? LIMIT 1",
+          current.id,
+          targetId,
+          cutoff
+        )
+        .toArray();
+
+      if (existing.length === 0) {
+        this.ctx.storage.sql.exec(
+          "INSERT INTO reports (reporter_id, target_id, reason, created_at) VALUES (?, ?, ?, ?)",
+          current.id,
+          targetId,
+          reason,
+          now
+        );
+        this.ctx.storage.sql.exec(
+          `DELETE FROM reports WHERE id NOT IN (SELECT id FROM reports ORDER BY id DESC LIMIT ${MAX_STORED_REPORTS})`
+        );
+      }
+
+      ws.send(
+        JSON.stringify({
+          type: "report_ok",
+          targetId,
+          duplicate: existing.length > 0,
+          ts: now
+        })
       );
     }
   }

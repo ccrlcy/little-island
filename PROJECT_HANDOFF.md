@@ -2,7 +2,7 @@
 
 > 이 문서는 다른 AI 코딩 도구 또는 개발자가 프로젝트를 이어받을 수 있도록 기획, 기술 구조, 현재 구현 상태, 미완료 항목 및 작업 원칙을 정리한 기준 문서다.
 >
-> 최종 갱신: 2026-12-30 (Stage 4-1 반영)
+> 최종 갱신: 2026-12-30 (Stage 4-2 반영)
 
 ## 1. 프로젝트 개요
 
@@ -197,9 +197,9 @@ Three.js를 CDN에서 불러오므로 인터넷 연결이 필요하다.
 - [ ] 익명 또는 계정 기반 사용자 식별 설계
 - [x] 실시간 멀티플레이 네트워크 구조 (Cloudflare Workers + SQLite-backed Durable Objects `IslandRoom` WebSocket Hibernation API)
 - [x] 다른 플레이어 아바타 동기화 (닉네임·상의 색상·위치·회전·걷기/손흔들기 애니메이션)
-- [ ] 채팅 또는 안전한 이모트 소셜
+- [x] 채팅 또는 안전한 이모트 소셜 (실시간 채팅, 5종 이모트, 3D 말풍선, 1초 쿨다운/비속어 마스킹)
 - [ ] 플레이어 데이터 서버 저장
-- [ ] 신고/차단/안전 기능
+- [x] 신고/차단/안전 기능 (로컬 차단 목록 `blockedGuestIds` 필터링, DO SQLite 신고 로그 최근 100건 및 중복 방지)
 - [ ] 서버 비용과 동시 접속 규모 검증
 
 ### Phase 4 — 배포 및 수익화
@@ -265,3 +265,11 @@ Three.js를 CDN에서 불러오므로 인터넷 연결이 필요하다.
 - `src/avatar.js`: 로컬/원격 플레이어 공용 3D 아바타 및 닉네임 스프라이트 네임태그
 - `src/multiplayer.js`: WebSocket 클라이언트, 지수 백오프 재접속, 스로틀링(~13Hz) 위치 동기화, 미연결/오프라인 시 싱글플레이(`⚪ SOLO`) 자동 폴백
 - `src/storage.js`, `index.html`, `src/main.js`: 닉네임·상의 색상 로컬 저장 및 접속자 목록 모달(`#online-modal`)
+
+## 14. 구현 현황 업데이트 (Stage 4-2: 실시간 채팅 · 이모트 · 안전 기능)
+
+- `worker/island-room.js`: `chat`(120자·HTML/제어문자 제거·1초 도배 제한 `rate_limited`·한/영 비속어 `***` 마스킹·최근 20개 임시 기록), `emote`(5종 허용 목록), `report`(DO SQLite `reports` 테이블 최근 100건·5분 중복 방지·`report_ok`), `state` 50ms(20Hz) 도배 드롭, `island` 파라미터 정제
+- `src/avatar.js`: 3D 캔버스 스프라이트 말풍선(5초 자동 페이드아웃·줄바꿈) 및 이모트 3D 반응 애니메이션
+- `src/storage.js`: `blockedGuestIds` 로컬 저장 및 `blockGuest`/`unblockGuest`/`isBlocked`
+- `src/multiplayer.js`: `chat`/`emote`/`report` 송수신, `state` 신규 원격 유저 생성 시 인원수 동기화(`notifyStatus`), 3회 실패 후 `visibilitychange` 및 30초 저빈도 재연결 시도, 차단 유저 필터링
+- `index.html`, `src/main.js`: 접이식 채팅 서랍(`#chat-drawer`), 미확인 배지, 빠른 이모트 5종 버튼, `#online-modal` 및 채팅 내 차단/신고 모달(`#safety-modal`), 오프라인 연습 모드(`⚪ SOLO`) 지원

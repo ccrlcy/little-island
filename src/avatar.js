@@ -9,6 +9,16 @@ export const SHIRT_PALETTE = [
   { id: "mint", color: "#d5ecd8", label: "Mint" }
 ];
 
+export const EMOTE_LIST = [
+  { id: "wave", icon: "👋", label: "Wave" },
+  { id: "fish", icon: "🐟", label: "Fish" },
+  { id: "shell", icon: "🐚", label: "Shell" },
+  { id: "heart", icon: "💖", label: "Heart" },
+  { id: "coffee", icon: "☕", label: "Coffee" }
+];
+
+export const EMOTE_ICONS = Object.fromEntries(EMOTE_LIST.map((e) => [e.id, e.icon]));
+
 function createNametagSprite(nickname) {
   const canvas = document.createElement("canvas");
   canvas.width = 256;
@@ -59,6 +69,143 @@ function createNametagSprite(nickname) {
 
   setLabel(nickname);
   return { sprite, setLabel, texture, material };
+}
+
+function wrapTextLines(ctx, text, maxWidth, maxLines = 2) {
+  const chars = Array.from(text);
+  const lines = [];
+  let line = "";
+
+  for (let i = 0; i < chars.length; i++) {
+    const test = line + chars[i];
+    if (ctx.measureText(test).width > maxWidth && line.length > 0) {
+      lines.push(line);
+      line = chars[i];
+      if (lines.length === maxLines) {
+        // Truncate last line cleanly with ellipsis
+        let last = lines[maxLines - 1];
+        while (last.length > 1 && ctx.measureText(last + "…").width > maxWidth) {
+          last = last.slice(0, -1);
+        }
+        lines[maxLines - 1] = last + "…";
+        return lines;
+      }
+    } else {
+      line = test;
+    }
+  }
+  if (line) lines.push(line);
+  return lines.slice(0, maxLines);
+}
+
+function createSpeechBubbleSprite(yOffset = 3.28) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 360;
+  canvas.height = 140;
+  const ctx = canvas.getContext("2d");
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.minFilter = THREE.LinearFilter;
+
+  const material = new THREE.SpriteMaterial({
+    map: texture,
+    transparent: true,
+    depthTest: true,
+    depthWrite: false
+  });
+  const sprite = new THREE.Sprite(material);
+  sprite.position.set(0, yOffset, 0);
+  sprite.scale.set(2.9, 1.12, 1);
+  sprite.visible = false;
+
+  let expiresAt = 0;
+  let durationMs = 5000;
+
+  function drawBubble(text, isEmote = false) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    if (isEmote) {
+      const boxW = 92;
+      const boxH = 84;
+      const x = (canvas.width - boxW) / 2;
+      const y = 18;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
+      ctx.beginPath();
+      ctx.roundRect(x, y, boxW, boxH, 26);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(45, 119, 112, 0.35)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.font = "44px system-ui, Apple Color Emoji, Segoe UI Emoji, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, canvas.width / 2, y + boxH / 2 + 2);
+    } else {
+      ctx.font = "650 23px Inter, system-ui, -apple-system, sans-serif";
+      const lines = wrapTextLines(ctx, text, 290, 2);
+      const lineHeight = 29;
+      const textMaxW = Math.max(
+        80,
+        ...lines.map((l) => ctx.measureText(l).width)
+      );
+      const boxW = Math.min(336, textMaxW + 44);
+      const boxH = lines.length * lineHeight + 30;
+      const x = (canvas.width - boxW) / 2;
+      const y = canvas.height - boxH - 20;
+
+      ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
+      ctx.beginPath();
+      ctx.roundRect(x, y, boxW, boxH, 20);
+      ctx.fill();
+
+      // Tail triangle
+      ctx.beginPath();
+      ctx.moveTo(canvas.width / 2 - 10, y + boxH - 1);
+      ctx.lineTo(canvas.width / 2 + 10, y + boxH - 1);
+      ctx.lineTo(canvas.width / 2, y + boxH + 12);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(35, 68, 74, 0.22)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(x, y, boxW, boxH, 20);
+      ctx.stroke();
+
+      ctx.fillStyle = "#1d4248";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const startY = y + boxH / 2 - ((lines.length - 1) * lineHeight) / 2;
+      lines.forEach((line, idx) => {
+        ctx.fillText(line, canvas.width / 2, startY + idx * lineHeight);
+      });
+    }
+
+    texture.needsUpdate = true;
+    durationMs = isEmote ? 3200 : 5000;
+    expiresAt = performance.now() + durationMs;
+    material.opacity = 1;
+    sprite.visible = true;
+  }
+
+  function update() {
+    if (!sprite.visible) return;
+    const remaining = expiresAt - performance.now();
+    if (remaining <= 0) {
+      sprite.visible = false;
+      material.opacity = 1;
+      return;
+    }
+    if (remaining < 800) {
+      material.opacity = Math.max(0, remaining / 800);
+    } else {
+      material.opacity = 1;
+    }
+  }
+
+  return { sprite, drawBubble, update, texture, material };
 }
 
 export function createAvatarRig({ shirtColor = "#e9f1d5", nickname = "", showNametag = false } = {}) {
@@ -138,6 +285,11 @@ export function createAvatarRig({ shirtColor = "#e9f1d5", nickname = "", showNam
     root.add(nametag.sprite);
   }
 
+  const bubble = createSpeechBubbleSprite(showNametag ? 3.35 : 2.88);
+  root.add(bubble.sprite);
+
+  let emoteMotionUntil = 0;
+
   function setShirtColor(color) {
     shirtMat.color.set(color);
   }
@@ -146,14 +298,28 @@ export function createAvatarRig({ shirtColor = "#e9f1d5", nickname = "", showNam
     if (nametag) nametag.setLabel(name);
   }
 
+  function showSpeechBubble(text) {
+    if (!text) return;
+    bubble.drawBubble(text, false);
+  }
+
+  function showEmote(emoteId) {
+    const icon = EMOTE_ICONS[emoteId] || "✨";
+    bubble.drawBubble(icon, true);
+    emoteMotionUntil = performance.now() + 1400;
+  }
+
   function animatePose(time, { moving = false, onGround = true, waving = false, lockRightArm = false } = {}) {
-    visualRoot.position.y = moving && onGround ? Math.abs(Math.sin(time * 11)) * 0.05 : 0;
+    bubble.update();
+    const isEmoteReacting = performance.now() < emoteMotionUntil;
+    const bob = moving && onGround ? Math.abs(Math.sin(time * 11)) * 0.05 : isEmoteReacting ? Math.abs(Math.sin(time * 10)) * 0.06 : 0;
+    visualRoot.position.y = bob;
     const stride = moving && onGround ? Math.sin(time * 10.5) : 0;
 
     for (const limb of limbs) {
       limb.leg.rotation.x = stride * 0.62 * limb.side;
       if (lockRightArm && limb.side === 1) continue;
-      if (waving && limb.side === 1) {
+      if ((waving || isEmoteReacting) && limb.side === 1) {
         limb.arm.rotation.x = -2.45;
         limb.arm.rotation.z = 0.45 + Math.sin(time * 14) * 0.32;
       } else {
@@ -168,6 +334,8 @@ export function createAvatarRig({ shirtColor = "#e9f1d5", nickname = "", showNam
       nametag.texture.dispose();
       nametag.material.dispose();
     }
+    bubble.texture.dispose();
+    bubble.material.dispose();
   }
 
   return {
@@ -177,6 +345,8 @@ export function createAvatarRig({ shirtColor = "#e9f1d5", nickname = "", showNam
     rightArm,
     setShirtColor,
     setNickname,
+    showSpeechBubble,
+    showEmote,
     animatePose,
     dispose
   };

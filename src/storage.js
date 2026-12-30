@@ -20,6 +20,7 @@ export function createDefaultSaveState(existingGuestId = null) {
       shirtColor: "#e9f1d5",
       position: null
     },
+    blockedGuestIds: [],
     inventory: {},
     codex: {},
     stats: {
@@ -44,6 +45,16 @@ export function sanitizeAndMigrateState(raw) {
   }
   if (typeof raw.player?.shirtColor === "string" && /^#[0-9a-f]{6}$/i.test(raw.player.shirtColor)) {
     base.player.shirtColor = raw.player.shirtColor.toLowerCase();
+  }
+  if (Array.isArray(raw.blockedGuestIds)) {
+    base.blockedGuestIds = Array.from(
+      new Set(
+        raw.blockedGuestIds
+          .filter((id) => typeof id === "string")
+          .map((id) => id.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40))
+          .filter(Boolean)
+      )
+    ).slice(0, 100);
   }
 
   // Restore saved walkable position if valid numbers
@@ -307,6 +318,27 @@ export function createGameStore(localAdapter = new LocalStorageAdapter()) {
     persistNow();
   }
 
+  function blockGuest(guestId) {
+    if (typeof guestId !== "string" || !guestId || guestId === state.player.guestId) return false;
+    if (!state.blockedGuestIds.includes(guestId)) {
+      state.blockedGuestIds.push(guestId);
+      persistNow();
+    }
+    return true;
+  }
+
+  function unblockGuest(guestId) {
+    const idx = state.blockedGuestIds.indexOf(guestId);
+    if (idx === -1) return false;
+    state.blockedGuestIds.splice(idx, 1);
+    persistNow();
+    return true;
+  }
+
+  function isBlocked(guestId) {
+    return state.blockedGuestIds.includes(guestId);
+  }
+
   function resetSave() {
     clearTimeout(dirtyPositionTimer);
     dirtyPositionTimer = null;
@@ -336,6 +368,10 @@ export function createGameStore(localAdapter = new LocalStorageAdapter()) {
     recordForage,
     recordRest,
     setPlayerProfile,
+    blockGuest,
+    unblockGuest,
+    isBlocked,
+    getBlockedGuestIds: () => state.blockedGuestIds,
     updatePlayerPosition,
     getInventoryEntries,
     getTotalItemCount,

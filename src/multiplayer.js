@@ -11,8 +11,13 @@ export function createMultiplayerClient({
   scene,
   getLocalProfile,
   getLocalPose,
+  isBlocked = () => false,
   onStatusChange,
-  onPlayerEvent
+  onPlayerEvent,
+  onChatMessage,
+  onChatHistory,
+  onEmoteMessage,
+  onServerFeedback
 }) {
   const remotePlayers = new Map();
   let ws = null;
@@ -46,10 +51,16 @@ export function createMultiplayerClient({
     remotePlayers.clear();
   }
 
+  function refreshBlockedVisibility() {
+    for (const [id, remote] of remotePlayers.entries()) {
+      remote.rig.root.visible = !isBlocked(id);
+    }
+  }
+
   function upsertRemotePlayer(data, snap = false) {
-    if (!data?.id) return;
+    if (!data?.id) return false;
     const localProfile = getLocalProfile();
-    if (data.id === localProfile.guestId) return;
+    if (data.id === localProfile.guestId) return false;
 
     let remote = remotePlayers.get(data.id);
     if (!remote) {
@@ -60,6 +71,7 @@ export function createMultiplayerClient({
       });
       rig.root.position.set(data.x ?? 0, data.y ?? 1.7, data.z ?? 1.5);
       rig.root.rotation.y = data.yaw ?? 0;
+      rig.root.visible = !isBlocked(data.id);
       scene.add(rig.root);
 
       remote = {
@@ -74,9 +86,10 @@ export function createMultiplayerClient({
         lastStateAt: performance.now()
       };
       remotePlayers.set(data.id, remote);
-      return;
+      return true;
     }
 
+    remote.rig.root.visible = !isBlocked(data.id);
     if (data.nickname && data.nickname !== remote.nickname) {
       remote.nickname = data.nickname;
       remote.rig.setNickname(data.nickname);
@@ -96,6 +109,7 @@ export function createMultiplayerClient({
     remote.moving = Boolean(data.moving);
     remote.waving = Boolean(data.waving);
     remote.lastStateAt = performance.now();
+    return false;
   }
 
   function removeRemotePlayer(id) {
@@ -126,10 +140,13 @@ export function createMultiplayerClient({
   function scheduleReconnect() {
     if (intentionallyClosed || isOfflineForced) return;
     clearTimeout(reconnectTimer);
-    // Exponential backoff: 1.5s, 3s, 6s, then cap at 10s; fall back to solo if static server has no /ws
     if (reconnectAttempts >= 3 && status !== "connected") {
       status = "solo";
       notifyStatus();
+      // Quiet low-frequency background retry every 30s instead of giving up permanently
+      reconnectTimer = setTimeout(() => {
+        connect({ silent: true });
+      }, 30000);
       return;
     }
     const delay = Math.min(10000, 1500 * Math.pow(2, reconnectAttempts));
@@ -141,7 +158,7 @@ export function createMultiplayerClient({
     }, delay);
   }
 
-  function connect() {
+  function connect({ silent = false } = {}) {
     if (isOfflineForced) {
       status = "solo";
       notifyStatus();
@@ -152,8 +169,10 @@ export function createMultiplayerClient({
     }
 
     intentionallyClosed = false;
-    status = reconnectAttempts > 0 ? "reconnecting" : "connecting";
-    notifyStatus();
+    if (!silent) {
+      status = reconnectAttempts > 0 ? "reconnecting" : "connecting";
+      notifyStatus();
+    }
 
     try {
       ws = new WebSocket(buildWsUrl());
@@ -190,6 +209,9 @@ export function createMultiplayerClient({
         for (const player of msg.players || []) {
           upsertRemotePlayer(player, true);
         }
+        if (Array.isArray(msg.recentChats)) {
+          onChatHistory?.(msg.recentChats.filter((c) => !isBlocked(c.id)));
+        }
         notifyStatus();
         return;
       }
@@ -198,14 +220,15 @@ export function createMultiplayerClient({
         const existed = remotePlayers.has(msg.player.id);
         upsertRemotePlayer(msg.player, true);
         notifyStatus();
-        if (!existed) {
+        if (!existed && !isBlocked(msg.player.id)) {
           onPlayerEvent?.("join", msg.player);
         }
         return;
       }
 
       if (msg.type === "state") {
-        upsertRemotePlayer(msg, false);
+        const created = upsertRemotePlayer(msg, false);
+        if (created) notifyStatus();
         return;
       }
 
@@ -219,9 +242,34 @@ export function createMultiplayerClient({
         const leaving = remotePlayers.get(msg.id);
         removeRemotePlayer(msg.id);
         notifyStatus();
-        if (leaving) {
+        if (leaving && !isBlocked(msg.id)) {
           onPlayerEvent?.("leave", leaving);
         }
+        return;
+      }
+
+      if (msg.type === "chat") {
+        if (isBlocked(msg.id)) return;
+        const remote = remotePlayers.get(msg.id);
+        if (remote) {
+          remote.rig.showSpeechBubble(msg.text);
+        }
+        onChatMessage?.(msg);
+        return;
+      }
+
+      if (msg.type === "emote") {
+        if (isBlocked(msg.id)) return;
+        const remote = remotePlayers.get(msg.id);
+        if (remote) {
+          remote.rig.showEmote(msg.emote);
+        }
+        onEmoteMessage?.(msg);
+        return;
+      }
+
+      if (msg.type === "error" || msg.type === "report_ok") {
+        onServerFeedback?.(msg);
       }
     });
 
@@ -238,7 +286,7 @@ export function createMultiplayerClient({
     });
 
     ws.addEventListener("error", () => {
-      // Close event handles cleanup & reconnect/fallback
+      // Handled by close event
     });
   }
 
@@ -260,18 +308,35 @@ export function createMultiplayerClient({
   }
 
   function sendProfileUpdate(nickname, color) {
-    if (ws?.readyState !== WebSocket.OPEN) return;
+    if (ws?.readyState !== WebSocket.OPEN) return false;
     ws.send(JSON.stringify({ type: "profile", nickname, color }));
+    return true;
+  }
+
+  function sendChat(text) {
+    if (ws?.readyState !== WebSocket.OPEN) return false;
+    ws.send(JSON.stringify({ type: "chat", text }));
+    return true;
+  }
+
+  function sendEmote(emote) {
+    if (ws?.readyState !== WebSocket.OPEN) return false;
+    ws.send(JSON.stringify({ type: "emote", emote }));
+    return true;
+  }
+
+  function sendReport(targetId, reason) {
+    if (ws?.readyState !== WebSocket.OPEN) return false;
+    ws.send(JSON.stringify({ type: "report", targetId, reason }));
+    return true;
   }
 
   function update(dt, time) {
-    // Interpolate all remote avatars smoothly
     for (const remote of remotePlayers.values()) {
       const posFactor = 1 - Math.exp(-12 * dt);
       remote.rig.root.position.lerp(remote.targetPos, posFactor);
       remote.rig.root.rotation.y = lerpAngle(remote.rig.root.rotation.y, remote.targetYaw, posFactor);
 
-      // Stop walking animation automatically if no update arrived recently
       const stale = performance.now() - remote.lastStateAt > 450;
       remote.rig.animatePose(time, {
         moving: remote.moving && !stale,
@@ -280,7 +345,6 @@ export function createMultiplayerClient({
       });
     }
 
-    // Throttle outgoing local pose sync (~13 Hz when moving/waving, or 2s keepalive)
     if (ws?.readyState !== WebSocket.OPEN) return;
     const now = performance.now();
     if (now - lastSentAt < 75) return;
@@ -318,11 +382,27 @@ export function createMultiplayerClient({
     connect();
   }
 
+  document.addEventListener("visibilitychange", () => {
+    if (
+      document.visibilityState === "visible" &&
+      !intentionallyClosed &&
+      !isOfflineForced &&
+      status === "solo" &&
+      (!ws || ws.readyState === WebSocket.CLOSED)
+    ) {
+      connect({ silent: true });
+    }
+  });
+
   return {
     connect,
     disconnect,
     retryConnect,
     sendProfileUpdate,
+    sendChat,
+    sendEmote,
+    sendReport,
+    refreshBlockedVisibility,
     update,
     getStatus: () => status,
     getOnlineCount: () => (status === "connected" ? remotePlayers.size + 1 : 1)

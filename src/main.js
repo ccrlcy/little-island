@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { SHIRT_PALETTE, createAvatarRig } from "./avatar.js";
+import { EMOTE_ICONS, EMOTE_LIST, SHIRT_PALETTE, createAvatarRig } from "./avatar.js";
 import { FISH_CATALOG, ITEMS_BY_ID, RARITY_TIERS } from "./catalog.js";
 import { createFishingSystem } from "./fishing.js";
 import { createMultiplayerClient } from "./multiplayer.js";
@@ -137,6 +137,23 @@ const onlineCloseBtn = document.querySelector("#online-close-btn");
 const onlineList = document.querySelector("#online-list");
 const onlineSummary = document.querySelector("#online-summary");
 const onlineReconnectBtn = document.querySelector("#online-reconnect-btn");
+
+const chatToggleBtn = document.querySelector("#chat-toggle-btn");
+const chatUnreadBadge = document.querySelector("#chat-unread");
+const chatDrawer = document.querySelector("#chat-drawer");
+const chatModeNote = document.querySelector("#chat-mode-note");
+const chatCloseBtn = document.querySelector("#chat-close-btn");
+const chatMessagesEl = document.querySelector("#chat-messages");
+const emoteBarEl = document.querySelector("#emote-bar");
+const chatForm = document.querySelector("#chat-form");
+const chatInput = document.querySelector("#chat-input");
+
+const safetyModal = document.querySelector("#safety-modal");
+const safetyCloseBtn = document.querySelector("#safety-close-btn");
+const safetyTargetLabel = document.querySelector("#safety-target-label");
+const safetyReasonInput = document.querySelector("#safety-reason");
+const safetyBlockBtn = document.querySelector("#safety-block-btn");
+const safetyReportBtn = document.querySelector("#safety-report-btn");
 
 const nicknameInput = document.querySelector("#nickname-input");
 const swatchRow = document.querySelector("#color-swatches");
@@ -416,6 +433,162 @@ const fishing = createFishingSystem({
 
 let currentMoving = false;
 let latestOnlineSnapshot = { status: "solo", onlineCount: 1, remotePlayers: [] };
+const chatEntries = [];
+let unreadChatCount = 0;
+let safetyTarget = null;
+
+function openSafetyModal(player) {
+  if (!player?.id || player.id === store.getState().player.guestId) return;
+  safetyTarget = player;
+  safetyTargetLabel.textContent = `${player.nickname || "Islander"}`;
+  safetyReasonInput.value = "";
+  safetyBlockBtn.textContent = store.isBlocked(player.id) ? "Unblock" : "Block";
+  safetyModal.classList.add("open");
+}
+
+function closeSafetyModal() {
+  safetyModal.classList.remove("open");
+  safetyTarget = null;
+}
+
+function renderChatMessages() {
+  chatMessagesEl.innerHTML = "";
+  const visible = chatEntries.filter((entry) => entry.system || !store.isBlocked(entry.id));
+  if (visible.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "chat-empty";
+    empty.textContent =
+      latestOnlineSnapshot.status === "connected"
+        ? "No messages yet. Say hello or send an emote!"
+        : "Offline practice mode — chat & emotes show on your character!";
+    chatMessagesEl.appendChild(empty);
+    return;
+  }
+
+  const selfId = store.getState().player.guestId;
+  for (const entry of visible) {
+    const line = document.createElement("div");
+    line.className = entry.system ? "chat-line system" : "chat-line";
+    if (entry.system) {
+      line.textContent = entry.text;
+    } else {
+      const author = document.createElement("span");
+      author.className = "chat-author";
+      author.textContent = entry.nickname || "Islander";
+      const body = document.createElement("span");
+      body.textContent = entry.text;
+      line.append(author, body);
+
+      if (entry.id && entry.id !== selfId) {
+        line.classList.add("clickable");
+        line.title = "Tap to Block or Report";
+        line.addEventListener("click", () =>
+          openSafetyModal({ id: entry.id, nickname: entry.nickname })
+        );
+      }
+    }
+    chatMessagesEl.appendChild(line);
+  }
+  chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+}
+
+function pushChatEntry(entry) {
+  chatEntries.push(entry);
+  if (chatEntries.length > 40) chatEntries.shift();
+  if (!entry.system && !store.isBlocked(entry.id) && !chatDrawer.classList.contains("open")) {
+    unreadChatCount += 1;
+    chatUnreadBadge.textContent = unreadChatCount > 9 ? "9+" : String(unreadChatCount);
+    chatUnreadBadge.classList.add("show");
+  }
+  renderChatMessages();
+}
+
+function setChatDrawerOpen(open) {
+  chatDrawer.classList.toggle("open", open);
+  chatToggleBtn.classList.toggle("hidden", open);
+  if (open) {
+    unreadChatCount = 0;
+    chatUnreadBadge.classList.remove("show");
+    renderChatMessages();
+  }
+}
+
+chatToggleBtn.addEventListener("click", () => setChatDrawerOpen(true));
+chatCloseBtn.addEventListener("click", () => setChatDrawerOpen(false));
+
+// Populate 5 quick emote buttons
+for (const em of EMOTE_LIST) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "emote-btn";
+  btn.dataset.emote = em.id;
+  btn.title = em.label;
+  btn.ariaLabel = `Send ${em.label} emote`;
+  btn.textContent = em.icon;
+  btn.addEventListener("click", () => {
+    if (!gameEntered) return;
+    if (em.id === "wave") waveTime = 1.4;
+    if (!multiplayer.sendEmote(em.id)) {
+      localRig.showEmote(em.id);
+      pushChatEntry({
+        id: store.getState().player.guestId,
+        nickname: store.getState().player.nickname || "Islander",
+        text: `${em.icon} (${em.label})`,
+        ts: Date.now()
+      });
+    }
+  });
+  emoteBarEl.appendChild(btn);
+}
+
+chatForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (!gameEntered) return;
+  const raw = chatInput.value.replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 120);
+  if (!raw) return;
+  chatInput.value = "";
+
+  if (!multiplayer.sendChat(raw)) {
+    localRig.showSpeechBubble(raw);
+    pushChatEntry({
+      id: store.getState().player.guestId,
+      nickname: store.getState().player.nickname || "Islander",
+      text: raw,
+      ts: Date.now()
+    });
+  }
+});
+
+safetyCloseBtn.addEventListener("click", closeSafetyModal);
+safetyModal.addEventListener("click", (e) => {
+  if (e.target === safetyModal) closeSafetyModal();
+});
+safetyBlockBtn.addEventListener("click", () => {
+  if (!safetyTarget) return;
+  const target = safetyTarget;
+  if (store.isBlocked(target.id)) {
+    store.unblockGuest(target.id);
+    showMessage(`Unblocked ${target.nickname || "player"}.`, 2000);
+  } else {
+    store.blockGuest(target.id);
+    showMessage(`Blocked ${target.nickname || "player"} on your screen.`, 2200);
+  }
+  multiplayer.refreshBlockedVisibility();
+  renderChatMessages();
+  if (onlineModal.classList.contains("open")) renderOnlineModal();
+  closeSafetyModal();
+});
+safetyReportBtn.addEventListener("click", () => {
+  if (!safetyTarget) return;
+  const target = safetyTarget;
+  const reason = safetyReasonInput.value.trim() || "Inappropriate behavior";
+  if (multiplayer.sendReport(target.id, reason)) {
+    showMessage(`Submitting report for ${target.nickname || "player"}...`, 1800);
+  } else {
+    showMessage("Report can only be sent when connected to the island server.", 2400);
+  }
+  closeSafetyModal();
+});
 
 function renderOnlineModal() {
   const state = store.getState();
@@ -456,6 +629,30 @@ function renderOnlineModal() {
       tag.className = "online-tag";
       tag.textContent = "YOU";
       row.appendChild(tag);
+    } else {
+      const actions = document.createElement("div");
+      actions.className = "online-player-actions";
+
+      const blockBtn = document.createElement("button");
+      blockBtn.type = "button";
+      blockBtn.className = "safety-mini-btn";
+      blockBtn.textContent = store.isBlocked(p.id) ? "Unblock" : "Block";
+      blockBtn.addEventListener("click", () => {
+        if (store.isBlocked(p.id)) store.unblockGuest(p.id);
+        else store.blockGuest(p.id);
+        multiplayer.refreshBlockedVisibility();
+        renderChatMessages();
+        renderOnlineModal();
+      });
+
+      const reportBtn = document.createElement("button");
+      reportBtn.type = "button";
+      reportBtn.className = "safety-mini-btn danger";
+      reportBtn.textContent = "Report";
+      reportBtn.addEventListener("click", () => openSafetyModal(p));
+
+      actions.append(blockBtn, reportBtn);
+      row.appendChild(actions);
     }
     onlineList.appendChild(row);
   }
@@ -479,25 +676,61 @@ const multiplayer = createMultiplayerClient({
     moving: currentMoving,
     waving: waveTime > 0
   }),
+  isBlocked: (id) => store.isBlocked(id),
   onStatusChange: (snapshot) => {
     latestOnlineSnapshot = snapshot;
     onlineBtn.classList.remove("connected", "reconnecting");
     if (snapshot.status === "connected") {
       onlineBtn.classList.add("connected");
       onlineBtn.textContent = `🟢 ${snapshot.onlineCount} ONLINE`;
+      chatModeNote.textContent = "Live island";
     } else if (snapshot.status === "reconnecting" || snapshot.status === "connecting") {
       onlineBtn.classList.add("reconnecting");
       onlineBtn.textContent = "🟡 CONNECTING";
+      chatModeNote.textContent = "Connecting...";
     } else {
       onlineBtn.textContent = "⚪ SOLO";
+      chatModeNote.textContent = "Offline practice mode";
     }
     if (onlineModal.classList.contains("open")) renderOnlineModal();
+    if (chatDrawer.classList.contains("open") && chatEntries.length === 0) renderChatMessages();
   },
   onPlayerEvent: (type, player) => {
     if (!gameEntered) return;
     const name = player?.nickname || "An islander";
     if (type === "join") showMessage(`👋 ${name} arrived on the island.`, 2200);
     if (type === "leave") showMessage(`⛵ ${name} left the island.`, 1800);
+  },
+  onChatHistory: (history) => {
+    chatEntries.length = 0;
+    for (const item of history) chatEntries.push(item);
+    renderChatMessages();
+  },
+  onChatMessage: (msg) => {
+    if (msg.id === store.getState().player.guestId) {
+      localRig.showSpeechBubble(msg.text);
+    }
+    pushChatEntry(msg);
+  },
+  onEmoteMessage: (msg) => {
+    if (msg.id === store.getState().player.guestId) {
+      localRig.showEmote(msg.emote);
+      if (msg.emote === "wave") waveTime = 1.4;
+    }
+    const icon = EMOTE_ICONS[msg.emote] || "✨";
+    pushChatEntry({
+      id: msg.id,
+      nickname: msg.nickname,
+      text: `${icon}`,
+      ts: msg.ts
+    });
+  },
+  onServerFeedback: (msg) => {
+    if (msg.type === "error" && msg.code === "rate_limited") {
+      showMessage("⏳ Easy there! Wait 1 second between messages.", 1800);
+    } else if (msg.type === "report_ok") {
+      showMessage("🛡️ Report received. Thank you for keeping the island cozy.", 2400);
+    }
   }
 });
 
@@ -529,7 +762,8 @@ function isModalOpen() {
   return (
     codexModal.classList.contains("open") ||
     bagModal.classList.contains("open") ||
-    onlineModal.classList.contains("open")
+    onlineModal.classList.contains("open") ||
+    safetyModal.classList.contains("open")
   );
 }
 
@@ -546,6 +780,9 @@ function triggerJump() {
 function triggerWave() {
   if (!gameEntered || isOverlayBlockingMovement()) return;
   waveTime = 1.4;
+  if (!multiplayer.sendEmote("wave")) {
+    localRig.showEmote("wave");
+  }
   showMessage("👋 Hello there! What a peaceful day on the island.", 2000);
 }
 
@@ -560,6 +797,7 @@ document.querySelector("#enter").addEventListener("click", () => {
   gameEntered = true;
   introEl.classList.add("hidden");
   multiplayer.connect();
+  renderChatMessages();
 
   if (store.hasExistingSave()) {
     showMessage(
@@ -574,7 +812,12 @@ document.querySelector("#jump-btn").addEventListener("click", triggerJump);
 document.querySelector("#wave-btn").addEventListener("click", triggerWave);
 
 window.addEventListener("keydown", (e) => {
-  if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+  const isTextInputFocused =
+    document.activeElement === chatInput ||
+    document.activeElement === safetyReasonInput ||
+    document.activeElement === nicknameInput;
+
+  if (!isTextInputFocused && ["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
     e.preventDefault();
   }
   if (!gameEntered) {
@@ -585,6 +828,10 @@ window.addEventListener("keydown", (e) => {
   }
 
   if (e.code === "Escape") {
+    if (safetyModal.classList.contains("open")) {
+      closeSafetyModal();
+      return;
+    }
     if (onlineModal.classList.contains("open")) {
       toggleOnlineModal(false);
       return;
@@ -597,12 +844,19 @@ window.addEventListener("keydown", (e) => {
       toggleCodex(false);
       return;
     }
+    if (chatDrawer.classList.contains("open")) {
+      chatInput.blur();
+      setChatDrawerOpen(false);
+      return;
+    }
     if (fishing.isActive()) {
       fishing.cancel();
       showMessage("Put away your fishing rod.", 1600);
       return;
     }
   }
+
+  if (isTextInputFocused) return;
 
   if (!e.repeat && !fishing.isMovementLocked()) {
     if (e.code === "KeyI" || e.code === "KeyB") {
