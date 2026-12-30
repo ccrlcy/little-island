@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#a9d9dc" />
+  <title>LITTLE ISLAND — Terms of Service</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: linear-gradient(180deg, #b8e3e4 0%, #e7f5f2 100%);
+      color: #214449;
+      padding: 28px 16px 48px;
+    }
+    .card {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 28px 24px 30px;
+      border-radius: 24px;
+      background: #fbfffef2;
+      border: 1.5px solid #ffffff;
+      box-shadow: 0 20px 60px #173d401f;
+    }
+    .top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid #dfece9;
+    }
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      background: #2d7770;
+      color: #ffffff;
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 750;
+    }
+    .lang-group {
+      display: inline-flex;
+      gap: 6px;
+    }
+    .lang-btn {
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid #cde2de;
+      background: #ffffff;
+      color: #35595d;
+      font-size: 11px;
+      font-weight: 750;
+      cursor: pointer;
+    }
+    .lang-btn.active {
+      background: #e5f5ef;
+      border-color: #2d7770;
+      color: #1c5a46;
+    }
+    h1 { margin: 0 0 6px; font-size: 22px; font-weight: 850; letter-spacing: .02em; }
+    .subtitle { font-size: 12px; color: #5b7b7f; margin-bottom: 20px; }
+    h2 { margin: 20px 0 8px; font-size: 15px; font-weight: 800; color: #1c4e4a; }
+    p, li { font-size: 13.5px; line-height: 1.65; color: #315458; }
+    ul { margin: 6px 0 12px; padding-left: 20px; }
+    .footer-links {
+      margin-top: 26px;
+      padding-top: 14px;
+      border-top: 1px solid #dfece9;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 12px;
+      color: #5b7b7f;
+    }
+    .footer-links a { color: #2d7770; font-weight: 750; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="top">
+      <a class="back-link" id="back-link" href="/">🏝️ <span data-i18n="back">섬으로 돌아가기</span></a>
+      <div class="lang-group" role="group" aria-label="Language">
+        <button class="lang-btn" data-lang="ko" type="button">한국어</button>
+        <button class="lang-btn" data-lang="en" type="button">English</button>
+        <button class="lang-btn" data-lang="ja" type="button">日本語</button>
+      </div>
+    </div>
+
+    <div id="content"></div>
+
+    <div class="footer-links">
+      <span>MyIsle Club / LITTLE ISLAND</span>
+      <a id="privacy-link" href="/privacy.html">개인정보처리방침</a>
+    </div>
+  </main>
+
+  <script>
+    const COPY = {
+      ko: {
+        back: "섬으로 돌아가기",
+        privacy: "개인정보처리방침",
+        html: `
+          <h1>이용약관</h1>
+          <div class="subtitle">MyIsle Club / LITTLE ISLAND · 현재 웹 프로토타입</div>
+          <p>LITTLE ISLAND에 오신 것을 환영합니다. 본 약관은 웹 브라우저를 통해 제공되는 무료 소셜 섬 프로토타입의 이용 기준을 안내합니다.</p>
+
+          <h2>1. 서비스 성격 및 무상 제공</h2>
+          <p>LITTLE ISLAND는 현재 무료 프로토타입으로 제공되며, 별도의 유료 결제나 회원가입 없이 이용할 수 있습니다. 기능과 연출은 개발 단계에 따라 예고 없이 개선되거나 변경될 수 있습니다.</p>
+
+          <h2>2. 개인 섬 및 공개 범위</h2>
+          <p>이용자에게는 브라우저 단위로 개인 섬 ID가 자동 배정되며, 섬 소유자는 공개 범위를 <strong>나만 홀로(Solo)</strong>, <strong>친구 초대(Invite)</strong>, <strong>모두 오픈(Public)</strong> 중에서 선택할 수 있습니다. 초대 링크를 공유할 때는 신뢰할 수 있는 상대에게만 전달해 주세요.</p>
+
+          <h2>3. 쾌적한 커뮤니티 이용 수칙</h2>
+          <ul>
+            <li>다른 이용자를 향한 욕설, 비방, 혐오 표현, 반복적인 도배 행위를 금지합니다.</li>
+            <li>비정상적인 패킷 전송이나 서버 과부하를 유발하는 자동화 도구의 사용을 금지합니다.</li>
+            <li>불쾌한 이용자는 화면 내 <strong>차단</strong> 또는 <strong>신고</strong> 기능으로 즉시 가리고 신고할 수 있습니다.</li>
+          </ul>
+
+          <h2>4. 로컬 데이터 보관 및 책임</h2>
+          <p>낚시 도감, 가방, 개인 섬 ID 및 소유자 토큰은 이용자 브라우저의 <code>localStorage</code>에 저장됩니다. 브라우저 캐시·사이트 데이터 초기화 또는 기기 변경 시 로컬 저장 데이터가 사라질 수 있습니다.</p>
+
+          <h2>5. 운영</h2>
+          <p>MyIsle Club / LITTLE ISLAND</p>
+        `
+      },
+      en: {
+        back: "Back to Island",
+        privacy: "Privacy Policy",
+        html: `
+          <h1>Terms of Service</h1>
+          <div class="subtitle">MyIsle Club / LITTLE ISLAND · Current Web Prototype</div>
+          <p>Welcome to LITTLE ISLAND. These terms describe the guidelines for using this free browser-based 3D social island prototype.</p>
+
+          <h2>1. Prototype Service</h2>
+          <p>LITTLE ISLAND is provided free of charge as an active web prototype without required registration or paid features. Features and visuals may evolve over time.</p>
+
+          <h2>2. Personal Islands &amp; Visibility</h2>
+          <p>Each browser is assigned a personal island ID. Island owners can switch visibility between <strong>Solo</strong>, <strong>Invite</strong>, and <strong>Public</strong>. Please share invite links only with people you trust.</p>
+
+          <h2>3. Community Conduct</h2>
+          <ul>
+            <li>Harassment, hate speech, profanity, and chat spamming are not permitted.</li>
+            <li>Automated scripts or packet flooding intended to disrupt rooms or exceed rate limits are prohibited.</li>
+            <li>You can use the in-game <strong>Block</strong> and <strong>Report</strong> tools anytime to hide disruptive players and log a report.</li>
+          </ul>
+
+          <h2>4. Local Save Data</h2>
+          <p>Your bag, fish codex, personal island ID, and owner token are stored in your browser's <code>localStorage</code>. Clearing browser site data or switching devices will reset local progress.</p>
+
+          <h2>5. Operator</h2>
+          <p>MyIsle Club / LITTLE ISLAND</p>
+        `
+      },
+      ja: {
+        back: "島へ戻る",
+        privacy: "プライバシーポリシー",
+        html: `
+          <h1>利用規約</h1>
+          <div class="subtitle">MyIsle Club / LITTLE ISLAND · 現行Webプロトタイプ</div>
+          <p>LITTLE ISLANDへようこそ。本規約はブラウザで提供される無料3Dソーシャルアイランドプロトタイプの利用ルールを定めます。</p>
+
+          <h2>1. サービスの性質</h2>
+          <p>LITTLE ISLANDは登録不要・無料で提供される開発中プロトタイプです。機能やビジュアルは予告なく改善・変更される場合があります。</p>
+
+          <h2>2. 自分の島と公開範囲</h2>
+          <p>ブラウザごとに専用の島IDが自動割り当てされ、所有者は公開設定を <strong>Solo</strong>・<strong>Invite</strong>・<strong>Public</strong> から選べます。招待リンクの共有は信頼できる相手に行ってください。</p>
+
+          <h2>3. コミュニティマナー</h2>
+          <ul>
+            <li>他のプレイヤーへの誹謗中傷、差別的表現、連投スパムは禁止します。</li>
+            <li>自動ツールによる大量接続やサーバーへの過度な負荷をかける行為は禁止します。</li>
+            <li>迷惑行為を見かけた場合は、ゲーム内の<strong>ブロック</strong>・<strong>通報</strong>機能をご利用ください。</li>
+          </ul>
+
+          <h2>4. ローカルデータの管理</h2>
+          <p>バッグや図鑑、島IDおよび所有者トークンはブラウザの <code>localStorage</code> に保存されます。ブラウザのデータ削除や端末変更によりリセットされる場合があります。</p>
+
+          <h2>5. 運営</h2>
+          <p>MyIsle Club / LITTLE ISLAND</p>
+        `
+      }
+    };
+
+    function detectLang() {
+      const p = new URLSearchParams(location.search).get("lang");
+      if (p === "ko" || p === "en" || p === "ja") return p;
+      const saved = localStorage.getItem("little_island_lang");
+      if (saved === "ko" || saved === "en" || saved === "ja") return saved;
+      const nav = (navigator.language || "en").toLowerCase();
+      if (nav.startsWith("ko")) return "ko";
+      if (nav.startsWith("ja")) return "ja";
+      return "en";
+    }
+
+    function render(lang) {
+      const data = COPY[lang] || COPY.en;
+      document.documentElement.lang = lang;
+      document.querySelector('[data-i18n="back"]').textContent = data.back;
+      document.getElementById("privacy-link").textContent = data.privacy;
+      document.getElementById("privacy-link").href = `/privacy.html?lang=${lang}`;
+      document.getElementById("content").innerHTML = data.html;
+      for (const btn of document.querySelectorAll(".lang-btn")) {
+        btn.classList.toggle("active", btn.dataset.lang === lang);
+      }
+    }
+
+    let currentLang = detectLang();
+    render(currentLang);
+    for (const btn of document.querySelectorAll(".lang-btn")) {
+      btn.addEventListener("click", () => {
+        currentLang = btn.dataset.lang;
+        render(currentLang);
+        const u = new URL(location.href);
+        u.searchParams.set("lang", currentLang);
+        history.replaceState({}, "", u.pathname + u.search);
+      });
+    }
+  </script>
+</body>
+</html>

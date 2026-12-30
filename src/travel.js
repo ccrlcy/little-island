@@ -102,6 +102,7 @@ export function createBoatTravelSystem({ scene, camera, avatar, onArrive }) {
     if (!active) return;
     active = false;
     boat.visible = false;
+    document.body.classList.remove("traveling");
     overlayEl?.classList.remove("open");
     placeAvatarAtPier();
     const cb = pendingArrivalCb;
@@ -128,6 +129,7 @@ export function createBoatTravelSystem({ scene, camera, avatar, onArrive }) {
         : `DESTINATION · ${currentIslandId}`;
     }
     if (progressBarEl) progressBarEl.style.width = "0%";
+    document.body.classList.add("traveling");
     overlayEl?.classList.add("open");
 
     boat.visible = true;

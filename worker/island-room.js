@@ -16,6 +16,7 @@ const ALLOWED_COLORS = new Set([
 ]);
 
 const ALLOWED_EMOTES = new Set(["wave", "fish", "shell", "heart", "coffee"]);
+const ALLOWED_QUICK_PHRASES = new Set(["hi", "tea", "fish", "island", "chill", "bye"]);
 const ALLOWED_VISIBILITY = new Set(["solo", "invite", "public"]);
 
 const PROFANITY_PATTERNS = [
@@ -408,6 +409,48 @@ export class IslandRoom extends DurableObject {
       }
 
       this.broadcast(chatEvent);
+      return;
+    }
+
+    if (msg.type === "quick_chat") {
+      const phraseId =
+        typeof msg.phraseId === "string" ? msg.phraseId.trim().toLowerCase() : "";
+      if (!ALLOWED_QUICK_PHRASES.has(phraseId)) return;
+
+      const now = Date.now();
+      const prevChatAt = Math.max(
+        current.lastChatAt || 0,
+        this.lastChatByGuest.get(current.id) || 0
+      );
+      if (now - prevChatAt < CHAT_COOLDOWN_MS) {
+        ws.send(
+          JSON.stringify({
+            type: "error",
+            code: "rate_limited",
+            retryAfterMs: CHAT_COOLDOWN_MS - (now - prevChatAt)
+          })
+        );
+        return;
+      }
+
+      this.lastChatByGuest.set(current.id, now);
+      ws.serializeAttachment({ ...current, lastChatAt: now });
+
+      const quickEvent = {
+        type: "quick_chat",
+        id: current.id,
+        nickname: current.nickname,
+        color: current.color,
+        phraseId,
+        ts: now
+      };
+
+      this.recentChats.push(quickEvent);
+      if (this.recentChats.length > MAX_CHAT_HISTORY) {
+        this.recentChats.shift();
+      }
+
+      this.broadcast(quickEvent);
       return;
     }
 

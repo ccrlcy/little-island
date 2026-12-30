@@ -5,6 +5,13 @@ import { FISH_CATALOG, ITEMS_BY_ID, RARITY_TIERS } from "./catalog.js";
 import { createFishingSystem } from "./fishing.js";
 import { createMultiplayerClient } from "./multiplayer.js";
 import {
+  QUICK_PHRASES,
+  SUPPORTED_LANGS,
+  detectPreferredLang,
+  getQuickPhraseText,
+  savePreferredLang
+} from "./quickChat.js";
+import {
   createGameStore,
   ensureMyIslandIdentity,
   sanitizeIslandId,
@@ -500,7 +507,9 @@ function renderChatMessages() {
       author.className = "chat-author";
       author.textContent = entry.nickname || "Islander";
       const body = document.createElement("span");
-      body.textContent = entry.text;
+      body.textContent = entry.phraseId
+        ? getQuickPhraseText(entry.phraseId, chatLang)
+        : entry.text;
       line.append(author, body);
 
       if (entry.id && entry.id !== selfId) {
@@ -515,6 +524,55 @@ function renderChatMessages() {
   }
   chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
 }
+
+const quickChatBarEl = document.querySelector("#quick-chat-bar");
+const chatLangBtn = document.querySelector("#chat-lang-btn");
+const privacyLinkEl = document.querySelector("#privacy-link");
+const termsLinkEl = document.querySelector("#terms-link");
+let chatLang = detectPreferredLang();
+
+function syncLegalLinks() {
+  if (privacyLinkEl) privacyLinkEl.href = `/privacy.html?lang=${chatLang}`;
+  if (termsLinkEl) termsLinkEl.href = `/terms.html?lang=${chatLang}`;
+}
+
+function renderQuickChatBar() {
+  if (chatLangBtn) chatLangBtn.textContent = chatLang.toUpperCase();
+  syncLegalLinks();
+  if (!quickChatBarEl) return;
+  quickChatBarEl.innerHTML = "";
+  for (const phrase of QUICK_PHRASES) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "quick-chip";
+    btn.dataset.phraseId = phrase.id;
+    const label = getQuickPhraseText(phrase.id, chatLang);
+    btn.textContent = label;
+    btn.addEventListener("click", () => {
+      if (!gameEntered) return;
+      if (!multiplayer.sendQuickChat(phrase.id)) {
+        localRig.showSpeechBubble(label);
+        pushChatEntry({
+          id: store.getState().player.guestId,
+          nickname: store.getState().player.nickname || "Islander",
+          phraseId: phrase.id,
+          ts: Date.now()
+        });
+      }
+    });
+    quickChatBarEl.appendChild(btn);
+  }
+}
+
+chatLangBtn?.addEventListener("click", () => {
+  const idx = SUPPORTED_LANGS.indexOf(chatLang);
+  chatLang = SUPPORTED_LANGS[(idx + 1) % SUPPORTED_LANGS.length];
+  savePreferredLang(chatLang);
+  renderQuickChatBar();
+  renderChatMessages();
+});
+
+renderQuickChatBar();
 
 function pushChatEntry(entry) {
   chatEntries.push(entry);
@@ -892,6 +950,21 @@ const multiplayer = createMultiplayerClient({
       localRig.showSpeechBubble(msg.text);
     }
     pushChatEntry(msg);
+  },
+  onQuickChatMessage: (msg, remoteRig) => {
+    const translated = getQuickPhraseText(msg.phraseId, chatLang);
+    if (!translated) return;
+    if (msg.id === store.getState().player.guestId) {
+      localRig.showSpeechBubble(translated);
+    } else if (remoteRig) {
+      remoteRig.showSpeechBubble(translated);
+    }
+    pushChatEntry({
+      id: msg.id,
+      nickname: msg.nickname,
+      phraseId: msg.phraseId,
+      ts: msg.ts
+    });
   },
   onEmoteMessage: (msg) => {
     if (msg.id === store.getState().player.guestId) {

@@ -1066,7 +1066,72 @@
       }
     }
     body.chat-open #look-hint,
-    body.chat-open .hint { opacity: 0; pointer-events: none; }
+    body.chat-open .hint,
+    body.traveling #look-hint,
+    body.traveling .hint { opacity: 0; pointer-events: none; }
+
+    .chat-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    #chat-lang-btn {
+      height: 24px;
+      padding: 0 8px;
+      border-radius: 999px;
+      border: 1px solid #cce0dc;
+      background: #ffffff;
+      color: #265a56;
+      font-size: 10px;
+      font-weight: 850;
+      letter-spacing: .04em;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    #quick-chat-bar {
+      padding: 6px 10px;
+      border-top: 1px solid #e8f2f0;
+      display: flex;
+      gap: 5px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      background: #f7fcfa;
+      touch-action: pan-x;
+    }
+    #quick-chat-bar::-webkit-scrollbar { display: none; }
+    .quick-chip {
+      flex-shrink: 0;
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid #cfe3df;
+      background: #ffffff;
+      color: #23494d;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      touch-action: manipulation;
+      transition: background .12s ease, transform .1s ease;
+    }
+    .quick-chip:hover { background: #eaf7f3; }
+    .quick-chip:active { transform: scale(0.95); }
+
+    .legal-footer-links {
+      padding: 0 16px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      font-size: 10.5px;
+      color: #6b888c;
+    }
+    .legal-footer-links a {
+      color: #2d7770;
+      text-decoration: none;
+      font-weight: 700;
+    }
+    .legal-footer-links a:hover { text-decoration: underline; }
 
     @media (max-width: 680px) {
       #chat-drawer {
@@ -1078,14 +1143,17 @@
       }
       .chat-header { padding: 6px 10px 5px; }
       #chat-close-btn { width: 22px; height: 22px; font-size: 11px; }
+      #chat-lang-btn { height: 22px; padding: 0 7px; font-size: 9.5px; }
       #chat-messages {
-        max-height: 68px;
-        min-height: 36px;
+        max-height: 58px;
+        min-height: 32px;
         padding: 5px 8px;
         gap: 4px;
       }
       .chat-empty { padding: 8px 4px; font-size: 10.5px; }
       .chat-line { font-size: 11px; padding: 3px 7px; }
+      #quick-chat-bar { padding: 4px 8px; gap: 4px; }
+      .quick-chip { padding: 3px 8px; font-size: 10px; }
       #emote-bar { padding: 4px 8px; gap: 5px; }
       .emote-btn { padding: 3px 0; font-size: 13px; border-radius: 8px; }
       #chat-form { padding: 5px 8px 7px; gap: 5px; }
@@ -1483,9 +1551,13 @@
         <strong>💬 ISLAND CHAT</strong>
         <span id="chat-mode-note">Offline practice mode</span>
       </div>
-      <button id="chat-close-btn" type="button" aria-label="Collapse Chat">✕</button>
+      <div class="chat-header-actions">
+        <button id="chat-lang-btn" type="button" title="Quick-chat language">KO</button>
+        <button id="chat-close-btn" type="button" aria-label="Collapse Chat">✕</button>
+      </div>
     </div>
     <div id="chat-messages"></div>
+    <div id="quick-chat-bar" aria-label="Quick chat phrases"></div>
     <div id="emote-bar" aria-label="Quick emotes"></div>
     <form id="chat-form">
       <input id="chat-input" type="text" maxlength="120" placeholder="Say hi (max 120 chars)..." autocomplete="off" />
@@ -1552,6 +1624,11 @@
       <div id="vis-invite-box" class="vis-invite-box">
         <span id="invite-link-text">https://little-island.ccrlcy.workers.dev/?isle=</span>
         <button id="copy-invite-btn" type="button">🔗 링크 복사</button>
+      </div>
+      <div class="legal-footer-links">
+        <a id="privacy-link" href="/privacy.html" target="_blank" rel="noopener">개인정보처리방침</a>
+        <span>·</span>
+        <a id="terms-link" href="/terms.html" target="_blank" rel="noopener">이용약관</a>
       </div>
     </div>
   </div>

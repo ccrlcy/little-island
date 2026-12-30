@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#a9d9dc" />
+  <title>LITTLE ISLAND — Privacy Policy</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: linear-gradient(180deg, #b8e3e4 0%, #e7f5f2 100%);
+      color: #214449;
+      padding: 28px 16px 48px;
+    }
+    .card {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 28px 24px 30px;
+      border-radius: 24px;
+      background: #fbfffef2;
+      border: 1.5px solid #ffffff;
+      box-shadow: 0 20px 60px #173d401f;
+    }
+    .top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid #dfece9;
+    }
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      background: #2d7770;
+      color: #ffffff;
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 750;
+    }
+    .lang-group {
+      display: inline-flex;
+      gap: 6px;
+    }
+    .lang-btn {
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid #cde2de;
+      background: #ffffff;
+      color: #35595d;
+      font-size: 11px;
+      font-weight: 750;
+      cursor: pointer;
+    }
+    .lang-btn.active {
+      background: #e5f5ef;
+      border-color: #2d7770;
+      color: #1c5a46;
+    }
+    h1 { margin: 0 0 6px; font-size: 22px; font-weight: 850; letter-spacing: .02em; }
+    .subtitle { font-size: 12px; color: #5b7b7f; margin-bottom: 20px; }
+    h2 { margin: 20px 0 8px; font-size: 15px; font-weight: 800; color: #1c4e4a; }
+    p, li { font-size: 13.5px; line-height: 1.65; color: #315458; }
+    ul { margin: 6px 0 12px; padding-left: 20px; }
+    code {
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: #edf6f4;
+      font-size: 12px;
+      color: #1c524d;
+    }
+    .footer-links {
+      margin-top: 26px;
+      padding-top: 14px;
+      border-top: 1px solid #dfece9;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 12px;
+      color: #5b7b7f;
+    }
+    .footer-links a { color: #2d7770; font-weight: 750; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="top">
+      <a class="back-link" id="back-link" href="/">🏝️ <span data-i18n="back">섬으로 돌아가기</span></a>
+      <div class="lang-group" role="group" aria-label="Language">
+        <button class="lang-btn" data-lang="ko" type="button">한국어</button>
+        <button class="lang-btn" data-lang="en" type="button">English</button>
+        <button class="lang-btn" data-lang="ja" type="button">日本語</button>
+      </div>
+    </div>
+
+    <div id="content"></div>
+
+    <div class="footer-links">
+      <span>MyIsle Club / LITTLE ISLAND</span>
+      <a id="terms-link" href="/terms.html">이용약관</a>
+    </div>
+  </main>
+
+  <script>
+    const COPY = {
+      ko: {
+        back: "섬으로 돌아가기",
+        terms: "이용약관",
+        html: `
+          <h1>개인정보처리방침</h1>
+          <div class="subtitle">MyIsle Club / LITTLE ISLAND · 시행 기준: 현재 웹 프로토타입</div>
+          <p>LITTLE ISLAND는 회원가입 없이 브라우저에서 바로 즐길 수 있는 3D 소셜 섬 게임입니다. 별도의 추적 쿠키나 광고용 트래커를 사용하지 않습니다.</p>
+
+          <h2>1. 쿠키(Cookie) 미사용</h2>
+          <p>본 서비스는 브라우저 쿠키를 생성하거나 광고·분석 목적의 제3자 추적 스크립트를 사용하지 않습니다.</p>
+
+          <h2>2. 브라우저 로컬 저장소(localStorage) 저장 항목</h2>
+          <p>게임 진행 상태와 개인 섬 설정을 유지하기 위해 이용자 브라우저의 <code>localStorage</code>에만 아래 정보를 저장합니다. 이 정보는 이용자가 브라우저 데이터를 삭제하면 언제든 초기화할 수 있습니다.</p>
+          <ul>
+            <li><code>my_island_id</code>: 자동 생성된 개인 섬 식별자</li>
+            <li><code>my_island_owner_token</code>: 내 섬 공개 범위 변경 시 소유자 확인용 랜덤 토큰</li>
+            <li><code>my_island_visibility</code>: 내 섬 공개 범위 설정 (<code>solo</code> / <code>invite</code> / <code>public</code>)</li>
+            <li><code>little_island_save_v1</code>: 임시 게스트 ID, 닉네임, 셔츠 색상, 마지막 위치, 가방/도감/통계 및 로컬 차단 목록(<code>blockedGuestIds</code>)</li>
+            <li><code>little_island_ambient_sound</code>: 파도·바람 배경음 켜짐/꺼짐 설정</li>
+            <li><code>little_island_lang</code>: 자동대화 칩 번역 언어 설정 (<code>ko</code> / <code>en</code> / <code>ja</code>)</li>
+          </ul>
+
+          <h2>3. 실시간 멀티플레이 및 채팅 처리</h2>
+          <p>실시간 위치 동기화, 채팅, 자동대화 칩, 이모트는 Cloudflare Workers 및 Durable Objects(<code>IslandRoom</code>)를 통해 전달됩니다. 최근 채팅/자동대화 내역은 방 메모리(<code>recentChats</code>)에 최대 20개까지만 임시 보관되며 영구 데이터베이스에 기록하지 않습니다.</p>
+
+          <h2>4. 신고 및 차단 기능</h2>
+          <ul>
+            <li><strong>차단:</strong> 차단한 사용자의 ID(<code>blockedGuestIds</code>)는 이용자 본인의 브라우저 <code>localStorage</code>에만 저장되며, 내 화면에서 해당 사용자의 아바타·채팅·이모트를 숨깁니다.</li>
+            <li><strong>신고:</strong> 안전 모달에서 신고를 접수하면 신고자 게스트 ID, 대상 게스트 ID, 사유, 접수 시각이 해당 섬 Durable Object SQLite(<code>reports</code> 테이블)에 최근 최대 100건까지 제한 저장됩니다.</li>
+          </ul>
+
+          <h2>5. 운영 및 문의</h2>
+          <p>운영 주체: MyIsle Club / LITTLE ISLAND</p>
+        `
+      },
+      en: {
+        back: "Back to Island",
+        terms: "Terms of Service",
+        html: `
+          <h1>Privacy Policy</h1>
+          <div class="subtitle">MyIsle Club / LITTLE ISLAND · Current Web Prototype</div>
+          <p>LITTLE ISLAND is a cozy 3D social island playable directly in your browser without account registration. We do not use tracking cookies or third-party ad trackers.</p>
+
+          <h2>1. No Cookies</h2>
+          <p>This service does not set browser cookies or load third-party analytics or advertising trackers.</p>
+
+          <h2>2. Browser Local Storage (localStorage)</h2>
+          <p>To keep your island progress and preferences between visits, the following items are stored locally in your browser's <code>localStorage</code>. You can clear them anytime via your browser settings or Reset Save:</p>
+          <ul>
+            <li><code>my_island_id</code>: Randomly generated personal island ID</li>
+            <li><code>my_island_owner_token</code>: Random token used to verify island ownership when changing visibility</li>
+            <li><code>my_island_visibility</code>: Personal island visibility mode (<code>solo</code> / <code>invite</code> / <code>public</code>)</li>
+            <li><code>little_island_save_v1</code>: Guest ID, nickname, shirt color, last position, bag/codex/stats, and local block list (<code>blockedGuestIds</code>)</li>
+            <li><code>little_island_ambient_sound</code>: Ambient ocean &amp; breeze audio toggle</li>
+            <li><code>little_island_lang</code>: Preferred quick-chat translation language (<code>ko</code> / <code>en</code> / <code>ja</code>)</li>
+          </ul>
+
+          <h2>3. Real-Time Multiplayer &amp; Chat</h2>
+          <p>Live positions, chat messages, quick-chat phrases, and emotes are relayed through Cloudflare Workers and Durable Objects (<code>IslandRoom</code>). Up to the latest 20 chat/quick-chat messages are held temporarily in room memory only and are not permanently archived.</p>
+
+          <h2>4. Blocking &amp; Safety Reports</h2>
+          <ul>
+            <li><strong>Block:</strong> Blocked guest IDs (<code>blockedGuestIds</code>) are stored only in your browser's <code>localStorage</code> to hide that player's avatar, chat, and emotes on your screen.</li>
+            <li><strong>Report:</strong> Submitting a safety report stores the reporter guest ID, target guest ID, reason, and timestamp in the room's Durable Object SQLite (<code>reports</code> table), capped at the latest 100 entries.</li>
+          </ul>
+
+          <h2>5. Operator</h2>
+          <p>Operated by: MyIsle Club / LITTLE ISLAND</p>
+        `
+      },
+      ja: {
+        back: "島へ戻る",
+        terms: "利用規約",
+        html: `
+          <h1>プライバシーポリシー</h1>
+          <div class="subtitle">MyIsle Club / LITTLE ISLAND · 現行Webプロトタイプ</div>
+          <p>LITTLE ISLANDはアカウント登録なしでブラウザからそのまま遊べる3Dソーシャルアイランドです。追跡用Cookieや第三者広告トラッカーは使用していません。</p>
+
+          <h2>1. Cookie（クッキー）不使用</h2>
+          <p>本サービスはブラウザCookieを発行せず、第三者の分析・広告トラッキングスクリプトを読み込みません。</p>
+
+          <h2>2. ブラウザのローカル保存（localStorage）</h2>
+          <p>ゲームの進行状況や自分の島の設定を保持するため、以下の情報をお使いのブラウザの <code>localStorage</code> にのみ保存します。ブラウザのサイトデータ削除またはリセット機能でいつでも消去できます。</p>
+          <ul>
+            <li><code>my_island_id</code>: 自動生成された自分の島ID</li>
+            <li><code>my_island_owner_token</code>: 島の公開設定を変更する際の所有者確認トークン</li>
+            <li><code>my_island_visibility</code>: 島の公開範囲設定（<code>solo</code> / <code>invite</code> / <code>public</code>）</li>
+            <li><code>little_island_save_v1</code>: ゲストID、ニックネーム、服の色、位置、バッグ/図鑑/統計、ローカルブロック一覧（<code>blockedGuestIds</code>）</li>
+            <li><code>little_island_ambient_sound</code>: 波・風の環境音 ON/OFF 設定</li>
+            <li><code>little_island_lang</code>: クイックチャットの翻訳言語設定（<code>ko</code> / <code>en</code> / <code>ja</code>）</li>
+          </ul>
+
+          <h2>3. リアルタイム通信とチャット</h2>
+          <p>位置同期、チャット、クイックチャット、エモートは Cloudflare Workers と Durable Objects（<code>IslandRoom</code>）を通じて配信されます。直近20件までのメッセージはルームのメモリ上に一時保持されるのみで、永続的なログ保存は行いません。</p>
+
+          <h2>4. ブロック・通報機能</h2>
+          <ul>
+            <li><strong>ブロック:</strong> ブロックした相手のゲストID（<code>blockedGuestIds</code>）はブラウザの <code>localStorage</code> にのみ保存され、自分の画面上で相手のアバター・チャット・エモートを非表示にします。</li>
+            <li><strong>通報:</strong> 通報を送信すると、通報者ゲストID・対象ゲストID・理由・送信時刻が該当ルームの Durable Object SQLite（<code>reports</code> テーブル）に最新100件まで保存されます。</li>
+          </ul>
+
+          <h2>5. 運営</h2>
+          <p>運営: MyIsle Club / LITTLE ISLAND</p>
+        `
+      }
+    };
+
+    function detectLang() {
+      const p = new URLSearchParams(location.search).get("lang");
+      if (p === "ko" || p === "en" || p === "ja") return p;
+      const saved = localStorage.getItem("little_island_lang");
+      if (saved === "ko" || saved === "en" || saved === "ja") return saved;
+      const nav = (navigator.language || "en").toLowerCase();
+      if (nav.startsWith("ko")) return "ko";
+      if (nav.startsWith("ja")) return "ja";
+      return "en";
+    }
+
+    function render(lang) {
+      const data = COPY[lang] || COPY.en;
+      document.documentElement.lang = lang;
+      document.querySelector('[data-i18n="back"]').textContent = data.back;
+      document.getElementById("terms-link").textContent = data.terms;
+      document.getElementById("terms-link").href = `/terms.html?lang=${lang}`;
+      document.getElementById("content").innerHTML = data.html;
+      for (const btn of document.querySelectorAll(".lang-btn")) {
+        btn.classList.toggle("active", btn.dataset.lang === lang);
+      }
+    }
+
+    let currentLang = detectLang();
+    render(currentLang);
+    for (const btn of document.querySelectorAll(".lang-btn")) {
+      btn.addEventListener("click", () => {
+        currentLang = btn.dataset.lang;
+        render(currentLang);
+        const u = new URL(location.href);
+        u.searchParams.set("lang", currentLang);
+        history.replaceState({}, "", u.pathname + u.search);
+      });
+    }
+  </script>
+</body>
+</html>

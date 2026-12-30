@@ -16,6 +16,7 @@ export function createMultiplayerClient({
   onStatusChange,
   onPlayerEvent,
   onChatMessage,
+  onQuickChatMessage,
   onChatHistory,
   onEmoteMessage,
   onServerFeedback,
@@ -305,6 +306,13 @@ export function createMultiplayerClient({
         return;
       }
 
+      if (msg.type === "quick_chat") {
+        if (isBlocked(msg.id)) return;
+        const remote = remotePlayers.get(msg.id);
+        onQuickChatMessage?.(msg, remote?.rig || null);
+        return;
+      }
+
       if (msg.type === "emote") {
         if (isBlocked(msg.id)) return;
         const remote = remotePlayers.get(msg.id);
@@ -363,6 +371,12 @@ export function createMultiplayerClient({
   function sendChat(text) {
     if (ws?.readyState !== WebSocket.OPEN) return false;
     ws.send(JSON.stringify({ type: "chat", text }));
+    return true;
+  }
+
+  function sendQuickChat(phraseId) {
+    if (ws?.readyState !== WebSocket.OPEN) return false;
+    ws.send(JSON.stringify({ type: "quick_chat", phraseId }));
     return true;
   }
 
@@ -487,6 +501,7 @@ export function createMultiplayerClient({
     switchIsland,
     sendProfileUpdate,
     sendChat,
+    sendQuickChat,
     sendEmote,
     sendReport,
     sendVisibility,
