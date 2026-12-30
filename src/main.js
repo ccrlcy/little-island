@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createAmbientAudio } from "./audio.js";
 import { EMOTE_ICONS, EMOTE_LIST, SHIRT_PALETTE, createAvatarRig } from "./avatar.js";
 import { FISH_CATALOG, ITEMS_BY_ID, RARITY_TIERS } from "./catalog.js";
 import { createFishingSystem } from "./fishing.js";
@@ -12,6 +13,7 @@ import {
 } from "./world.js";
 
 const store = createGameStore();
+const ambientAudio = createAmbientAudio();
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2("#d9ece8", 0.0068);
@@ -46,6 +48,7 @@ const {
   interactionSpots,
   harvestForageNode,
   getForageCooldown,
+  petCat,
   updateWorldProps
 } = buildIslandWorld(scene);
 
@@ -1010,6 +1013,10 @@ function interact() {
   } else if (activePrompt.action === "rest") {
     store.recordRest();
     showMessage("☕ You take a peaceful rest on the cottage bench.");
+  } else if (activePrompt.action === "pet") {
+    petCat();
+    ambientAudio.playMeow();
+    showMessage("🐱 Meow! The island cat seems happy to see you.", 2100);
   } else if (activePrompt.action === "gather") {
     const cd = getForageCooldown(activePrompt.id);
     if (cd > 0) {
@@ -1117,7 +1124,7 @@ function update(dt, time) {
 
   fishing.update(dt, time);
   multiplayer.update(dt, time);
-  updateWorldProps(dt, time);
+  updateWorldProps(dt, time, avatar.position);
 
   actionCooldown = Math.max(0, actionCooldown - dt);
   activePrompt = fishing.isActive() ? null : nearestSpot();
@@ -1180,6 +1187,30 @@ window.addEventListener("resize", () => {
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.8));
+});
+
+const soundBtn = document.querySelector("#sound-btn");
+function syncSoundButton() {
+  if (!soundBtn) return;
+  const on = ambientAudio.isEnabled();
+  soundBtn.textContent = on ? "🔊" : "🔇";
+  soundBtn.classList.toggle("active", on);
+  soundBtn.setAttribute("aria-pressed", String(on));
+  soundBtn.title = on ? "Mute ambient waves & breeze" : "Play ambient waves & breeze";
+}
+if (soundBtn) {
+  syncSoundButton();
+  soundBtn.addEventListener("click", () => {
+    const on = ambientAudio.toggle();
+    syncSoundButton();
+    showMessage(on ? "🌊 Ambient waves & breeze ON" : "🔇 Ambient sound OFF", 1600);
+  });
+}
+document.querySelector("#enter")?.addEventListener("click", () => {
+  if (ambientAudio.hasSavedOn()) {
+    ambientAudio.applySavedPreferenceOnGesture();
+    syncSoundButton();
+  }
 });
 
 showMessage(

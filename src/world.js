@@ -1127,6 +1127,253 @@ export function buildIslandWorld(scene) {
     });
   }
 
+  // 5. Cozy Island Cat (rounded ginger/calico near the pier entrance)
+  function createCatBubbleSprite() {
+    const canvas = document.createElement("canvas");
+    canvas.width = 192;
+    canvas.height = 76;
+    const ctx = canvas.getContext("2d");
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const material = new THREE.SpriteMaterial({
+      map: texture,
+      transparent: true,
+      depthWrite: false
+    });
+    const sprite = new THREE.Sprite(material);
+    sprite.position.set(0, 1.38, 0);
+    sprite.scale.set(1.5, 0.6, 1);
+    sprite.visible = false;
+
+    let expiresAt = 0;
+    function show(text) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
+      ctx.beginPath();
+      ctx.roundRect(14, 10, 164, 48, 22);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(216, 132, 92, 0.45)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.fillStyle = "#4d3528";
+      ctx.font = "700 24px Inter, system-ui, Apple Color Emoji, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, 96, 35);
+      texture.needsUpdate = true;
+
+      expiresAt = performance.now() + 2800;
+      material.opacity = 1;
+      sprite.visible = true;
+    }
+
+    function update() {
+      if (!sprite.visible) return;
+      const rem = expiresAt - performance.now();
+      if (rem <= 0) {
+        sprite.visible = false;
+        return;
+      }
+      material.opacity = rem < 600 ? rem / 600 : 1;
+    }
+
+    return { sprite, show, update };
+  }
+
+  const catX = 2.65;
+  const catZ = 16.4;
+  const catGroup = new THREE.Group();
+  catGroup.position.set(catX, getGroundHeight(catX, catZ), catZ);
+  catGroup.rotation.y = 0.55;
+  scene.add(catGroup);
+  solidCircles.push({ x: catX, z: catZ, r: 0.45, label: "cat" });
+
+  const catBodyGroup = new THREE.Group();
+  catGroup.add(catBodyGroup);
+
+  const gingerMat = mat("#e89a5c", 0.88);
+  const creamMat = mat("#fff4e3", 0.9);
+  const cocoaPatchMat = mat("#6e4b3a", 0.9);
+
+  // Rounded seated body
+  const catTorso = new THREE.Mesh(new THREE.SphereGeometry(0.27, 14, 12), gingerMat);
+  catTorso.position.set(0, 0.25, 0);
+  catTorso.scale.set(0.95, 1.05, 1.15);
+  catTorso.castShadow = true;
+  catBodyGroup.add(catTorso);
+
+  // Soft cream chest & calico back patch
+  const catChest = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), creamMat);
+  catChest.position.set(0, 0.27, 0.17);
+  catChest.scale.set(0.9, 1.0, 0.65);
+  catBodyGroup.add(catChest);
+
+  const catPatch = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), cocoaPatchMat);
+  catPatch.position.set(0.12, 0.34, -0.06);
+  catPatch.scale.set(0.85, 0.7, 1.0);
+  catBodyGroup.add(catPatch);
+
+  // Front paws
+  for (const sx of [-0.1, 0.1]) {
+    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.072, 10, 8), creamMat);
+    paw.position.set(sx, 0.06, 0.24);
+    paw.scale.set(0.95, 0.65, 1.25);
+    paw.castShadow = true;
+    catGroup.add(paw);
+  }
+
+  // Head + twitching ears + cute face
+  const catHead = new THREE.Group();
+  catHead.position.set(0, 0.54, 0.16);
+  catBodyGroup.add(catHead);
+
+  const catSkull = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 12), gingerMat);
+  catSkull.scale.set(1.08, 0.94, 0.98);
+  catSkull.castShadow = true;
+  catHead.add(catSkull);
+
+  const catMuzzle = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), creamMat);
+  catMuzzle.position.set(0, -0.055, 0.16);
+  catMuzzle.scale.set(1.15, 0.75, 0.65);
+  catHead.add(catMuzzle);
+
+  const catEars = [];
+  for (const side of [-1, 1]) {
+    const ear = new THREE.Mesh(
+      new THREE.ConeGeometry(0.078, 0.14, 6),
+      side === -1 ? cocoaPatchMat : gingerMat
+    );
+    ear.position.set(side * 0.14, 0.18, 0.01);
+    ear.rotation.z = -side * 0.26;
+    ear.castShadow = true;
+    catHead.add(ear);
+    catEars.push({ mesh: ear, side });
+
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 8), mat("#2e241e", 0.3));
+    eye.position.set(side * 0.085, 0.015, 0.195);
+    catHead.add(eye);
+  }
+
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), mat("#d97e74", 0.5));
+  nose.position.set(0, -0.03, 0.22);
+  catHead.add(nose);
+
+  // Curved wagging tail
+  const tailPivot = new THREE.Group();
+  tailPivot.position.set(0, 0.17, -0.25);
+  catBodyGroup.add(tailPivot);
+
+  const tailSeg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.045, 0.36, 8), gingerMat);
+  tailSeg1.position.set(0, 0.14, -0.1);
+  tailSeg1.rotation.x = -0.58;
+  tailSeg1.castShadow = true;
+  tailPivot.add(tailSeg1);
+
+  const tailTip = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 8), creamMat);
+  tailTip.position.set(0, 0.29, -0.2);
+  tailPivot.add(tailTip);
+
+  const catBubble = createCatBubbleSprite();
+  catGroup.add(catBubble.sprite);
+
+  interactionSpots.push({
+    id: "island_cat",
+    name: "the island cat",
+    x: catX,
+    z: catZ,
+    radius: 2.35,
+    action: "pet",
+    promptLabel: "PET"
+  });
+
+  let catHappyUntil = 0;
+  let catAutoCooldown = 0;
+  let catToggle = false;
+  function petCat() {
+    catToggle = !catToggle;
+    catBubble.show(catToggle ? "야옹 ♪" : "💖");
+    catHappyUntil = performance.now() + 1800;
+    catAutoCooldown = 12;
+  }
+
+  // 6. Circling Seagulls high above the island & lighthouse
+  const seagulls = [];
+  const gullWhite = mat("#fffdf8", 0.85);
+  const gullTip = mat("#64767d", 0.85);
+  for (let i = 0; i < 4; i++) {
+    const gull = new THREE.Group();
+    const gullBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.36, 4, 8), gullWhite);
+    gullBody.rotation.x = Math.PI / 2;
+    gull.add(gullBody);
+
+    const wingPivotL = new THREE.Group();
+    const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.04, 0.22), gullWhite);
+    wingL.position.x = -0.36;
+    wingPivotL.add(wingL);
+    const tipL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.036, 0.16), gullTip);
+    tipL.position.x = -0.8;
+    wingPivotL.add(tipL);
+    gull.add(wingPivotL);
+
+    const wingPivotR = new THREE.Group();
+    const wingR = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.04, 0.22), gullWhite);
+    wingR.position.x = 0.36;
+    wingPivotR.add(wingR);
+    const tipR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.036, 0.16), gullTip);
+    tipR.position.x = 0.8;
+    wingPivotR.add(tipR);
+    gull.add(wingPivotR);
+
+    gull.scale.setScalar(0.85 + (i % 2) * 0.18);
+    scene.add(gull);
+    seagulls.push({
+      group: gull,
+      wingL: wingPivotL,
+      wingR: wingPivotR,
+      cx: i < 2 ? 4 : 13,
+      cz: i < 2 ? 2 : -10,
+      rx: 13 + i * 3.2,
+      rz: 11 + i * 2.5,
+      height: 11.5 + (i % 3) * 2.4,
+      speed: 0.24 + (i % 3) * 0.05,
+      phase: i * 1.57
+    });
+  }
+
+  // 7. Three tiny fluttering butterflies over the meadow/garden
+  const butterflies = [];
+  const bfColors = ["#ffd97d", "#f7b2c4", "#b8e4f0"];
+  const bfSpots = [
+    [gardenX, gardenZ],
+    [-1.5, 4.2],
+    [6.5, 9.2]
+  ];
+  for (let i = 0; i < 3; i++) {
+    const bf = new THREE.Group();
+    const wMat = new THREE.MeshBasicMaterial({
+      color: bfColors[i],
+      side: THREE.DoubleSide
+    });
+    const wL = new THREE.Mesh(new THREE.CircleGeometry(0.085, 6), wMat);
+    wL.position.x = -0.065;
+    wL.rotation.x = Math.PI / 2;
+    const wR = new THREE.Mesh(new THREE.CircleGeometry(0.085, 6), wMat);
+    wR.position.x = 0.065;
+    wR.rotation.x = Math.PI / 2;
+    bf.add(wL, wR);
+    scene.add(bf);
+    butterflies.push({
+      group: bf,
+      wL,
+      wR,
+      cx: bfSpots[i][0],
+      cz: bfSpots[i][1],
+      baseY: getGroundHeight(bfSpots[i][0], bfSpots[i][1]) + 0.95,
+      phase: i * 2.1
+    });
+  }
+
   function harvestForageNode(spotId) {
     const node = forageNodes.get(spotId);
     if (!node || node.cooldown > 0) return null;
@@ -1141,7 +1388,7 @@ export function buildIslandWorld(scene) {
     return node ? node.cooldown : 0;
   }
 
-  function updateWorldProps(dt, time) {
+  function updateWorldProps(dt, time, playerPos = null) {
     for (let i = 0; i < spotRings.length; i++) {
       const { mesh, spotId } = spotRings[i];
       const node = forageNodes.get(spotId);
@@ -1162,6 +1409,52 @@ export function buildIslandWorld(scene) {
       }
       const s = 1 + Math.sin(time * 2.5 + i) * 0.07;
       mesh.scale.set(s, s, 1);
+    }
+
+    // Animate island cat (breathing, wagging tail, ear twitch, proximity greeting)
+    catBubble.update();
+    const isCatHappy = performance.now() < catHappyUntil;
+    catBodyGroup.scale.y = 1 + Math.sin(time * 2.6) * 0.025;
+    tailPivot.rotation.y = Math.sin(time * (isCatHappy ? 8.5 : 3.1)) * (isCatHappy ? 0.55 : 0.28);
+    const earTwitch = (time % 4.5) > 4.25 ? Math.sin(time * 36) * 0.14 : 0;
+    for (const e of catEars) {
+      e.mesh.rotation.z = -e.side * 0.26 + earTwitch * e.side;
+    }
+    catHead.rotation.y = Math.sin(time * 0.8) * 0.14;
+
+    catAutoCooldown = Math.max(0, catAutoCooldown - dt);
+    if (playerPos && catAutoCooldown === 0) {
+      const dist = Math.hypot(playerPos.x - catX, playerPos.z - catZ);
+      if (dist < 2.2) {
+        petCat();
+      }
+    }
+
+    // Animate circling seagulls
+    for (const g of seagulls) {
+      const a = time * g.speed + g.phase;
+      const x = g.cx + Math.cos(a) * g.rx;
+      const z = g.cz + Math.sin(a) * g.rz;
+      const y = g.height + Math.sin(time * 0.9 + g.phase) * 0.55;
+      g.group.position.set(x, y, z);
+      g.group.rotation.y = -a;
+      const flap = Math.sin(time * 4.6 + g.phase * 2.3) * 0.42;
+      g.wingL.rotation.z = flap;
+      g.wingR.rotation.z = -flap;
+    }
+
+    // Animate gentle fluttering butterflies
+    for (const bf of butterflies) {
+      const a = time * 0.75 + bf.phase;
+      bf.group.position.set(
+        bf.cx + Math.cos(a) * 1.35,
+        bf.baseY + Math.sin(time * 2.2 + bf.phase) * 0.28,
+        bf.cz + Math.sin(a * 1.3) * 1.1
+      );
+      bf.group.rotation.y = -a;
+      const flap = Math.sin(time * 16 + bf.phase) * 0.85;
+      bf.wL.rotation.y = flap;
+      bf.wR.rotation.y = -flap;
     }
 
     for (const { group, phase, amp } of swayTargets) {
@@ -1217,6 +1510,7 @@ export function buildIslandWorld(scene) {
     interactionSpots,
     harvestForageNode,
     getForageCooldown,
+    petCat,
     updateWorldProps
   };
 }
