@@ -78,7 +78,6 @@ export function constrainToWalkableArea(position, prevPosition) {
     return;
   }
 
-  // If the player was out on the pier over water and stepped sideways off the planks, keep them on the pier
   const wasOutOnPier =
     Math.abs(prevPosition.x - pier.x) <= pier.walkHalfWidth + 0.15 &&
     prevPosition.z > 20.2;
@@ -107,7 +106,7 @@ export function buildIslandWorld(scene) {
   const mat = (color, roughness = 0.92, extra = {}) =>
     new THREE.MeshStandardMaterial({ color, roughness, ...extra });
 
-  // Ocean & shallow coastal ring
+  // Ocean
   const waterMat = new THREE.MeshStandardMaterial({
     color: "#52b6c2",
     roughness: 0.28,
@@ -224,7 +223,6 @@ export function buildIslandWorld(scene) {
   scene.add(cottage);
   solidCircles.push({ x: cottageX, z: cottageZ, r: 3.25, label: "cottage" });
 
-  // Stone plinth foundation so corners never float on the slope
   box(cottage, [5.6, 0.7, 4.6], [0, -0.15, 0], mat("#a8b2ab"), false);
   box(cottage, [5.2, 3.3, 4.2], [0, 1.75, 0], mat("#f4e8cd"));
 
@@ -234,7 +232,6 @@ export function buildIslandWorld(scene) {
   roof.castShadow = true;
   cottage.add(roof);
 
-  // Chimney, door, warm windows & front step
   box(cottage, [0.65, 1.4, 0.65], [1.4, 4.7, -0.8], mat("#b06a4f"));
   box(cottage, [1.1, 2.1, 0.16], [0, 1.15, 2.14], mat("#7b5948"));
   box(cottage, [1.6, 0.24, 0.85], [0, 0.12, 2.55], mat("#cbbba0"), false);
@@ -251,7 +248,7 @@ export function buildIslandWorld(scene) {
     mat("#ffe7a8", 0.4, { emissive: "#ffd27d", emissiveIntensity: 0.35 })
   );
 
-  // Cozy wooden bench outside the cottage (Rest spot landmark)
+  // Cozy wooden bench outside the cottage
   const bench = new THREE.Group();
   const benchX = -2.2;
   const benchZ = -0.6;
@@ -280,7 +277,6 @@ export function buildIslandWorld(scene) {
       mat(i % 2 ? "#b78b61" : "#c89d6f")
     );
   }
-  // Support posts into sand & sea floor
   for (const px of [-1.85, 1.85]) {
     for (const pz of [0.5, 3.8, 7.1, 9.6]) {
       const post = new THREE.Mesh(
@@ -292,7 +288,6 @@ export function buildIslandWorld(scene) {
       pierGroup.add(post);
     }
   }
-  // Warm lantern post & tackle crate at pier tip (Fishing landmark)
   const lanternPost = new THREE.Mesh(
     new THREE.CylinderGeometry(0.11, 0.13, 1.75, 8),
     mat("#7d5a3f")
@@ -310,7 +305,7 @@ export function buildIslandWorld(scene) {
 
   box(pierGroup, [0.65, 0.44, 0.5], [1.62, 0.22, 9.4], mat("#a57850"));
 
-  // Coastal & hillside rocks (deterministic + solid collision + grounded)
+  // Coastal & hillside rocks
   const rockCoords = [
     [-21.0, -3.5, 1.15],
     [-19.6, 3.2, 0.92],
@@ -332,23 +327,26 @@ export function buildIslandWorld(scene) {
     solidCircles.push({ x: rx, z: rz, r: 0.82 * rScale, label: "rock" });
   }
 
-  // Wildflower Garden wooden signpost & flower patches properly on terrain surface
+  // Wildflower Garden signpost & decorative background blooms
   const gardenX = 11.8;
   const gardenZ = 5.0;
   const gardenSign = new THREE.Group();
-  gardenSign.position.set(gardenX + 1.5, getIslandTerrainHeight(gardenX + 1.5, gardenZ - 1.1), gardenZ - 1.1);
+  gardenSign.position.set(
+    gardenX + 1.5,
+    getIslandTerrainHeight(gardenX + 1.5, gardenZ - 1.1),
+    gardenZ - 1.1
+  );
   gardenSign.rotation.y = -0.5;
   scene.add(gardenSign);
   box(gardenSign, [0.12, 1.05, 0.12], [0, 0.52, 0], mat("#8c6547"));
   box(gardenSign, [0.85, 0.42, 0.1], [0, 0.92, 0.05], mat("#e8d6b3"));
 
   const flowerPalette = ["#f2b7b0", "#f3d77c", "#d9c4ef", "#ffb997"];
-  // Cluster lush flowers in the garden + scatter meadow blooms across grass
-  for (let i = 0; i < 42; i++) {
+  for (let i = 0; i < 40; i++) {
     let fx, fz;
-    if (i < 16) {
-      const angle = (i / 16) * Math.PI * 2 + rng() * 0.35;
-      const dist = 0.5 + rng() * 2.1;
+    if (i < 14) {
+      const angle = (i / 14) * Math.PI * 2 + rng() * 0.35;
+      const dist = 0.9 + rng() * 1.9;
       fx = gardenX + Math.cos(angle) * dist;
       fz = gardenZ + Math.sin(angle) * dist;
     } else {
@@ -372,8 +370,261 @@ export function buildIslandWorld(scene) {
       mat(flowerPalette[i % flowerPalette.length], 0.75)
     );
     bloom.position.set(fx, fy + 0.33, fz);
-    bloom.castShadow = false;
     scene.add(bloom);
+  }
+
+  // Stage 3: 3D Respawnable Foraging Nodes across the island
+  function buildForageVisual(kind) {
+    const group = new THREE.Group();
+    if (kind === "sunpetal_flower") {
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const r = i === 0 ? 0 : 0.34;
+        const ox = Math.cos(a) * r;
+        const oz = Math.sin(a) * r;
+        const stem = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.03, 0.035, 0.44, 6),
+          mat("#4f8754")
+        );
+        stem.position.set(ox, 0.22, oz);
+        group.add(stem);
+        const blossom = new THREE.Mesh(
+          new THREE.SphereGeometry(0.17, 10, 8),
+          mat(i % 2 === 0 ? "#ffd966" : "#ff9eb5", 0.5, {
+            emissive: "#ffd26a",
+            emissiveIntensity: 0.2
+          })
+        );
+        blossom.position.set(ox, 0.46, oz);
+        blossom.castShadow = true;
+        group.add(blossom);
+      }
+    } else if (kind === "coral_seashell") {
+      for (let i = 0; i < 3; i++) {
+        const ox = (i - 1) * 0.32;
+        const oz = (i % 2) * 0.22 - 0.1;
+        const shell = new THREE.Mesh(
+          new THREE.SphereGeometry(0.2, 12, 8),
+          mat(i === 1 ? "#ffd5cc" : "#fff1e6", 0.45, {
+            emissive: "#ffc4b8",
+            emissiveIntensity: 0.16
+          })
+        );
+        shell.scale.set(1.15, 0.55, 0.95);
+        shell.position.set(ox, 0.11, oz);
+        shell.rotation.y = i * 0.8;
+        shell.castShadow = true;
+        group.add(shell);
+      }
+    } else if (kind === "breeze_lavender") {
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const ox = Math.cos(a) * 0.28;
+        const oz = Math.sin(a) * 0.28;
+        const stalk = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.025, 0.03, 0.52, 6),
+          mat("#568259")
+        );
+        stalk.position.set(ox, 0.25, oz);
+        group.add(stalk);
+        const spike = new THREE.Mesh(
+          new THREE.ConeGeometry(0.12, 0.34, 7),
+          mat("#b998e8", 0.55, { emissive: "#a882e0", emissiveIntensity: 0.18 })
+        );
+        spike.position.set(ox, 0.55, oz);
+        spike.castShadow = true;
+        group.add(spike);
+      }
+    } else if (kind === "pine_mushroom") {
+      const offsets = [
+        [0, 0, 1.05],
+        [-0.32, 0.2, 0.82],
+        [0.3, -0.16, 0.75]
+      ];
+      for (const [ox, oz, sc] of offsets) {
+        const stalk = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.08 * sc, 0.1 * sc, 0.32 * sc, 8),
+          mat("#f5ead6")
+        );
+        stalk.position.set(ox, 0.16 * sc, oz);
+        group.add(stalk);
+        const cap = new THREE.Mesh(
+          new THREE.SphereGeometry(0.23 * sc, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+          mat("#d96b52", 0.6)
+        );
+        cap.position.set(ox, 0.3 * sc, oz);
+        cap.castShadow = true;
+        group.add(cap);
+      }
+    }
+    return group;
+  }
+
+  const forageDefinitions = [
+    {
+      id: "forage_garden",
+      name: "the flower garden",
+      x: gardenX,
+      z: gardenZ,
+      radius: 3.0,
+      itemId: "sunpetal_flower",
+      respawnSec: 12,
+      promptLabel: "GATHER"
+    },
+    {
+      id: "forage_beach_shells",
+      name: "the seashell shore",
+      x: -8.6,
+      z: 16.2,
+      radius: 2.9,
+      itemId: "coral_seashell",
+      respawnSec: 14,
+      promptLabel: "GATHER"
+    },
+    {
+      id: "forage_lavender_hill",
+      name: "the lavender hillside",
+      x: 9.2,
+      z: -7.4,
+      radius: 2.9,
+      itemId: "breeze_lavender",
+      respawnSec: 14,
+      promptLabel: "GATHER"
+    },
+    {
+      id: "forage_forest_mushroom",
+      name: "the shady pine grove",
+      x: -12.4,
+      z: -5.4,
+      radius: 2.9,
+      itemId: "pine_mushroom",
+      respawnSec: 16,
+      promptLabel: "GATHER"
+    }
+  ];
+
+  const forageNodes = new Map();
+  const interactionSpots = [
+    {
+      id: "cottage",
+      name: "the cottage bench",
+      x: -3.2,
+      z: 0.1,
+      radius: 3.1,
+      action: "rest",
+      promptLabel: "REST"
+    },
+    {
+      id: "pier",
+      name: "the fishing pier",
+      x: pier.x,
+      z: 25.4,
+      radius: 3.0,
+      action: "fish",
+      promptLabel: "FISH"
+    }
+  ];
+
+  const spotRings = [];
+  for (const spot of interactionSpots) {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.55, 0.72, 24),
+      new THREE.MeshBasicMaterial({
+        color: spot.action === "fish" ? "#fff3c4" : "#ffffff",
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.46
+      })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(spot.x, getGroundHeight(spot.x, spot.z) + 0.04, spot.z);
+    scene.add(ring);
+    spotRings.push({ mesh: ring, spotId: spot.id });
+  }
+
+  for (const def of forageDefinitions) {
+    const groundY = getGroundHeight(def.x, def.z);
+    const meshGroup = buildForageVisual(def.itemId);
+    meshGroup.position.set(def.x, groundY, def.z);
+    scene.add(meshGroup);
+
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.52, 0.68, 24),
+      new THREE.MeshBasicMaterial({
+        color: "#eaffd0",
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.5
+      })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(def.x, groundY + 0.04, def.z);
+    scene.add(ring);
+
+    const spot = {
+      id: def.id,
+      name: def.name,
+      x: def.x,
+      z: def.z,
+      radius: def.radius,
+      action: "gather",
+      itemId: def.itemId,
+      promptLabel: def.promptLabel
+    };
+    interactionSpots.push(spot);
+    spotRings.push({ mesh: ring, spotId: def.id });
+    forageNodes.set(def.id, {
+      ...def,
+      groundY,
+      meshGroup,
+      ring,
+      cooldown: 0
+    });
+  }
+
+  function harvestForageNode(spotId) {
+    const node = forageNodes.get(spotId);
+    if (!node || node.cooldown > 0) return null;
+    node.cooldown = node.respawnSec;
+    node.meshGroup.visible = false;
+    node.ring.material.opacity = 0.14;
+    return { itemId: node.itemId, spotName: node.name };
+  }
+
+  function getForageCooldown(spotId) {
+    const node = forageNodes.get(spotId);
+    return node ? node.cooldown : 0;
+  }
+
+  function updateWorldProps(dt, time) {
+    for (let i = 0; i < spotRings.length; i++) {
+      const { mesh, spotId } = spotRings[i];
+      const node = forageNodes.get(spotId);
+      if (node) {
+        if (node.cooldown > 0) {
+          node.cooldown = Math.max(0, node.cooldown - dt);
+          if (node.cooldown === 0) {
+            node.meshGroup.visible = true;
+            node.meshGroup.scale.setScalar(0.2);
+            node.ring.material.opacity = 0.5;
+          }
+        }
+        if (node.meshGroup.visible) {
+          const targetScale = 1 + Math.sin(time * 2.4 + i) * 0.04;
+          const nextS = THREE.MathUtils.lerp(node.meshGroup.scale.x, targetScale, 1 - Math.exp(-8 * dt));
+          node.meshGroup.scale.setScalar(nextS);
+        }
+      }
+      const s = 1 + Math.sin(time * 2.5 + i) * 0.07;
+      mesh.scale.set(s, s, 1);
+    }
+
+    for (let i = 0; i < clouds.length; i++) {
+      clouds[i].position.x += dt * (0.22 + (i % 3) * 0.08);
+      if (clouds[i].position.x > 58) clouds[i].position.x = -58;
+    }
+
+    water.position.y = ISLAND_CONFIG.waterLevel + Math.sin(time * 0.85) * 0.03;
   }
 
   // Soft drifting sky clouds
@@ -394,58 +645,13 @@ export function buildIslandWorld(scene) {
     clouds.push(cloud);
   }
 
-  const interactionSpots = [
-    {
-      id: "cottage",
-      name: "the cottage bench",
-      x: -3.2,
-      z: 0.1,
-      radius: 3.1,
-      action: "rest",
-      promptLabel: "REST"
-    },
-    {
-      id: "pier",
-      name: "the fishing pier",
-      x: pier.x,
-      z: 25.4,
-      radius: 3.0,
-      action: "fish",
-      promptLabel: "FISH"
-    },
-    {
-      id: "garden",
-      name: "the flower garden",
-      x: gardenX,
-      z: gardenZ,
-      radius: 3.0,
-      action: "gather",
-      promptLabel: "GATHER"
-    }
-  ];
-
-  // Subtle glowing ground ring markers at interaction spots so players can spot activities easily
-  const spotRings = [];
-  for (const spot of interactionSpots) {
-    const ringGeo = new THREE.RingGeometry(0.55, 0.72, 24);
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: spot.action === "fish" ? "#fff3c4" : "#ffffff",
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.45
-    });
-    const ring = new THREE.Mesh(ringGeo, ringMat);
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.set(spot.x, getGroundHeight(spot.x, spot.z) + 0.04, spot.z);
-    scene.add(ring);
-    spotRings.push(ring);
-  }
-
   return {
     water,
     clouds,
     solidCircles,
     interactionSpots,
-    spotRings
+    harvestForageNode,
+    getForageCooldown,
+    updateWorldProps
   };
 }

@@ -1,13 +1,15 @@
 import * as THREE from "three";
-import { FISH_CATALOG, RARITY_TIERS } from "./catalog.js";
+import { FISH_CATALOG, ITEMS_BY_ID, RARITY_TIERS } from "./catalog.js";
 import { createFishingSystem } from "./fishing.js";
+import { createGameStore } from "./storage.js";
 import {
-  ISLAND_CONFIG,
   buildIslandWorld,
   constrainToWalkableArea,
   getGroundHeight,
   getIslandTerrainHeight
 } from "./world.js";
+
+const store = createGameStore();
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color("#a9d9dc");
@@ -37,7 +39,13 @@ sun.shadow.camera.bottom = -42;
 sun.shadow.bias = -0.0005;
 scene.add(sun);
 
-const { water, clouds, solidCircles, interactionSpots, spotRings } = buildIslandWorld(scene);
+const {
+  solidCircles,
+  interactionSpots,
+  harvestForageNode,
+  getForageCooldown,
+  updateWorldProps
+} = buildIslandWorld(scene);
 
 // Cozy 3D Avatar (feet soles aligned precisely to local y = 0)
 const mat = (color, roughness = 0.9) => new THREE.MeshStandardMaterial({ color, roughness });
@@ -45,9 +53,22 @@ const avatar = new THREE.Group();
 const visualRoot = new THREE.Group();
 avatar.add(visualRoot);
 
-const spawnX = 0;
-const spawnZ = 1.5;
-avatar.position.set(spawnX, getGroundHeight(spawnX, spawnZ), spawnZ);
+const savedPos = store.getState().player.position;
+const initialX = savedPos ? savedPos.x : 0;
+const initialZ = savedPos ? savedPos.z : 1.5;
+avatar.position.set(initialX, getGroundHeight(initialX, initialZ), initialZ);
+constrainToWalkableArea(avatar.position, avatar.position);
+for (const obstacle of solidCircles) {
+  const dx = avatar.position.x - obstacle.x;
+  const dz = avatar.position.z - obstacle.z;
+  const dist = Math.hypot(dx, dz);
+  const minDist = obstacle.r + 0.48;
+  if (dist < minDist && dist > 0.0001) {
+    avatar.position.x = obstacle.x + (dx / dist) * minDist;
+    avatar.position.z = obstacle.z + (dz / dist) * minDist;
+  }
+}
+avatar.position.y = getGroundHeight(avatar.position.x, avatar.position.z);
 scene.add(avatar);
 
 const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.52, 6, 12), mat("#e9f1d5"));
@@ -114,7 +135,7 @@ for (const side of [-1, 1]) {
 }
 
 // Initialize camera smoothly behind the avatar
-let yaw = 0;
+let yaw = savedPos ? savedPos.yaw : 0;
 let pitch = 0.3;
 let camDistance = 8.0;
 camera.position.set(
@@ -124,7 +145,7 @@ camera.position.set(
 );
 camera.lookAt(avatar.position.x, avatar.position.y + 1.2, avatar.position.z);
 
-// Input & game state
+// Input & state
 const keys = new Set();
 let gameEntered = false;
 let moveX = 0;
@@ -136,12 +157,11 @@ let stickPointerId = null;
 let velocityY = 0;
 let onGround = true;
 let waveTime = 0;
-let fishCount = 0;
 let activePrompt = null;
 let actionCooldown = 0;
-
-// Codex records: { [fishId]: { count: number, bestCm: number } }
-const codexRecords = {};
+let activeBagTab = "all";
+let resetConfirmArmed = false;
+let resetConfirmTimer = null;
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const touchMedia = window.matchMedia("(pointer: coarse), (hover: none), (max-width: 820px)");
@@ -151,13 +171,29 @@ const lookHint = document.querySelector("#look-hint");
 const desktopHint = document.querySelector("#desktop-hint");
 const interactionButton = document.querySelector("#interact");
 const fishLabel = document.querySelector("#fish-count");
+const bagBtn = document.querySelector("#bag-btn");
 const codexBtn = document.querySelector("#codex-btn");
+
 const codexModal = document.querySelector("#codex-modal");
 const codexCloseBtn = document.querySelector("#codex-close-btn");
 const codexGrid = document.querySelector("#codex-grid");
 const codexSummary = document.querySelector("#codex-summary");
 const codexProgressBar = document.querySelector("#codex-progress-bar");
+
+const bagModal = document.querySelector("#inventory-modal");
+const bagCloseBtn = document.querySelector("#bag-close-btn");
+const bagGrid = document.querySelector("#bag-grid");
+const bagSummary = document.querySelector("#bag-summary");
+const bagTabBtns = document.querySelectorAll(".bag-tab");
+const saveIndicator = document.querySelector("#save-indicator");
+const resetSaveBtn = document.querySelector("#reset-save-btn");
+
 const introEl = document.querySelector("#intro");
+const saveRestoredNote = document.querySelector("#save-restored-note");
+
+if (store.hasExistingSave()) {
+  saveRestoredNote.classList.add("show");
+}
 
 function isTouchLayout() {
   return touchMedia.matches || document.body.classList.contains("touch-mode");
@@ -172,20 +208,26 @@ function showMessage(text, duration = 2600) {
 }
 
 function updateHudCounters() {
-  const discoveredCount = Object.keys(codexRecords).length;
-  fishLabel.textContent = `🐟 FISH ${fishCount}`;
+  const state = store.getState();
+  const discoveredCount = Object.keys(state.codex).length;
+  const totalBagItems = store.getTotalItemCount("all");
+  const fishInBag = store.getTotalItemCount("fish");
+  fishLabel.textContent = `🐟 ${fishInBag}`;
+  bagBtn.textContent = `🎒 BAG ${totalBagItems}`;
   codexBtn.textContent = `📖 CODEX ${discoveredCount}/${FISH_CATALOG.length}`;
+  saveIndicator.textContent = `✓ Saved locally · ${state.player.guestId.slice(0, 14)}`;
 }
 
 function renderCodexModal() {
-  const discoveredCount = Object.keys(codexRecords).length;
+  const state = store.getState();
+  const discoveredCount = Object.keys(state.codex).length;
   const pct = Math.round((discoveredCount / FISH_CATALOG.length) * 100);
-  codexSummary.textContent = `Discovered ${discoveredCount} / ${FISH_CATALOG.length} species · Total caught: ${fishCount}`;
+  codexSummary.textContent = `Discovered ${discoveredCount} / ${FISH_CATALOG.length} species · Total caught: ${state.stats.totalFishCaught}`;
   codexProgressBar.style.width = `${pct}%`;
 
   codexGrid.innerHTML = "";
   for (const fish of FISH_CATALOG) {
-    const rec = codexRecords[fish.id];
+    const rec = state.codex[fish.id];
     const tier = RARITY_TIERS[fish.rarity];
     const card = document.createElement("div");
     card.className = rec ? "codex-entry" : "codex-entry locked";
@@ -226,15 +268,131 @@ function renderCodexModal() {
   }
 }
 
+function renderBagModal() {
+  const state = store.getState();
+  const totalAll = store.getTotalItemCount("all");
+  const totalFish = store.getTotalItemCount("fish");
+  const totalForage = store.getTotalItemCount("forage");
+  bagSummary.textContent = `${totalAll} items (${totalFish} fish · ${totalForage} foraged)`;
+
+  for (const btn of bagTabBtns) {
+    btn.classList.toggle("active", btn.dataset.bagTab === activeBagTab);
+  }
+
+  const entries = store.getInventoryEntries(activeBagTab);
+  bagGrid.innerHTML = "";
+
+  if (entries.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "bag-empty";
+    empty.textContent =
+      activeBagTab === "fish"
+        ? "No fish in your bag yet. Cast your rod off the wooden pier!"
+        : activeBagTab === "forage"
+          ? "No foraged keepsakes yet. Explore the flower garden, beach shells, lavender hill, or pine grove!"
+          : "Your island bag is empty. Catch fish at the pier or gather flowers, shells, herbs, and mushrooms around the island!";
+    bagGrid.appendChild(empty);
+    return;
+  }
+
+  for (const { item, quantity } of entries) {
+    const tier = RARITY_TIERS[item.rarity] || RARITY_TIERS.common;
+    const card = document.createElement("div");
+    card.className = "bag-card";
+    card.dataset.itemId = item.id;
+
+    const top = document.createElement("div");
+    top.className = "bag-card-top";
+
+    const thumb = document.createElement("div");
+    thumb.className = "codex-thumb";
+    thumb.textContent = item.icon;
+    thumb.style.background = tier.bg;
+
+    const info = document.createElement("div");
+    info.className = "codex-info";
+
+    const titleRow = document.createElement("div");
+    titleRow.className = "bag-title-row";
+
+    const badge = document.createElement("span");
+    badge.className = "codex-rarity";
+    badge.textContent = `${tier.label} · ${item.category === "fish" ? "FISH" : "FORAGE"}`;
+    badge.style.color = tier.color;
+    badge.style.background = tier.bg;
+
+    const qtyPill = document.createElement("span");
+    qtyPill.className = "bag-qty";
+    qtyPill.textContent = `×${quantity}`;
+
+    titleRow.append(badge, qtyPill);
+
+    const title = document.createElement("div");
+    title.className = "codex-title";
+    title.textContent = item.name;
+
+    const lore = document.createElement("div");
+    lore.className = "codex-lore";
+    const codexRec = state.codex[item.id];
+    lore.textContent = codexRec
+      ? `Best size: ${codexRec.bestCm.toFixed(1)} cm — ${item.description}`
+      : item.description;
+
+    info.append(titleRow, title, lore);
+    top.append(thumb, info);
+
+    const actions = document.createElement("div");
+    actions.className = "bag-card-actions";
+    const useBtn = document.createElement("button");
+    useBtn.type = "button";
+    useBtn.className = "bag-use-btn";
+    useBtn.textContent = item.category === "fish" ? "Release 1" : "Use 1";
+    useBtn.addEventListener("click", () => {
+      if (store.removeItem(item.id, 1)) {
+        showMessage(
+          item.category === "fish"
+            ? `🌊 Released 1 ${item.name} gently back into the sea.`
+            : `✨ Used 1 ${item.name}.`,
+          2000
+        );
+      }
+    });
+    actions.appendChild(useBtn);
+
+    card.append(top, actions);
+    bagGrid.appendChild(card);
+  }
+}
+
+store.subscribe(() => {
+  updateHudCounters();
+  if (bagModal.classList.contains("open")) renderBagModal();
+  if (codexModal.classList.contains("open")) renderCodexModal();
+});
+
 function toggleCodex(forceOpen) {
   if (!gameEntered) return;
   const shouldOpen =
     forceOpen !== undefined ? forceOpen : !codexModal.classList.contains("open");
   if (shouldOpen) {
+    bagModal.classList.remove("open");
     renderCodexModal();
     codexModal.classList.add("open");
   } else {
     codexModal.classList.remove("open");
+  }
+}
+
+function toggleBag(forceOpen) {
+  if (!gameEntered) return;
+  const shouldOpen =
+    forceOpen !== undefined ? forceOpen : !bagModal.classList.contains("open");
+  if (shouldOpen) {
+    codexModal.classList.remove("open");
+    renderBagModal();
+    bagModal.classList.add("open");
+  } else {
+    bagModal.classList.remove("open");
   }
 }
 
@@ -244,27 +402,50 @@ codexModal.addEventListener("click", (e) => {
   if (e.target === codexModal) toggleCodex(false);
 });
 
+bagBtn.addEventListener("click", () => toggleBag());
+bagCloseBtn.addEventListener("click", () => toggleBag(false));
+bagModal.addEventListener("click", (e) => {
+  if (e.target === bagModal) toggleBag(false);
+});
+for (const btn of bagTabBtns) {
+  btn.addEventListener("click", () => {
+    activeBagTab = btn.dataset.bagTab;
+    renderBagModal();
+  });
+}
+
+resetSaveBtn.addEventListener("click", () => {
+  if (!resetConfirmArmed) {
+    resetConfirmArmed = true;
+    resetSaveBtn.textContent = "Tap again to confirm";
+    clearTimeout(resetConfirmTimer);
+    resetConfirmTimer = setTimeout(() => {
+      resetConfirmArmed = false;
+      resetSaveBtn.textContent = "Reset Save";
+    }, 3200);
+    return;
+  }
+  resetConfirmArmed = false;
+  clearTimeout(resetConfirmTimer);
+  resetSaveBtn.textContent = "Reset Save";
+  store.resetSave();
+  showMessage("Cleared saved island data.", 2200);
+});
+
 const fishing = createFishingSystem({
   scene,
   avatar,
   rightArm: rightArmGroup,
   onMessage: showMessage,
-  onCatch: ({ species, lengthCm }) => {
-    fishCount++;
-    const prev = codexRecords[species.id];
-    const isNewSpecies = !prev;
-    const isNewRecord = !prev || lengthCm > prev.bestCm;
-    codexRecords[species.id] = {
-      count: (prev?.count || 0) + 1,
-      bestCm: prev ? Math.max(prev.bestCm, lengthCm) : lengthCm
-    };
-    updateHudCounters();
-    return { isNewSpecies, isNewRecord };
-  }
+  onCatch: ({ species, lengthCm }) => store.recordFishCatch(species.id, lengthCm)
 });
 
+function isModalOpen() {
+  return codexModal.classList.contains("open") || bagModal.classList.contains("open");
+}
+
 function isOverlayBlockingMovement() {
-  return fishing.isActive() || codexModal.classList.contains("open");
+  return fishing.isActive() || isModalOpen();
 }
 
 function triggerJump() {
@@ -282,7 +463,13 @@ function triggerWave() {
 document.querySelector("#enter").addEventListener("click", () => {
   gameEntered = true;
   introEl.classList.add("hidden");
-  showMessage("You made it. Walk down the path or cast a line at the pier!");
+  if (store.hasExistingSave()) {
+    showMessage(
+      `Welcome back! ${store.getTotalItemCount("all")} items restored in your Island Bag.`
+    );
+  } else {
+    showMessage("You made it. Gather island keepsakes or cast a line at the pier!");
+  }
 });
 
 document.querySelector("#jump-btn").addEventListener("click", triggerJump);
@@ -300,6 +487,10 @@ window.addEventListener("keydown", (e) => {
   }
 
   if (e.code === "Escape") {
+    if (bagModal.classList.contains("open")) {
+      toggleBag(false);
+      return;
+    }
     if (codexModal.classList.contains("open")) {
       toggleCodex(false);
       return;
@@ -311,12 +502,17 @@ window.addEventListener("keydown", (e) => {
     }
   }
 
-  if (e.code === "KeyC" && !e.repeat && !fishing.isMovementLocked()) {
-    toggleCodex();
-    return;
+  if (!e.repeat && !fishing.isMovementLocked()) {
+    if (e.code === "KeyI" || e.code === "KeyB") {
+      toggleBag();
+      return;
+    }
+    if (e.code === "KeyC") {
+      toggleCodex();
+      return;
+    }
   }
 
-  // While fishing mini-game is active, Space or E operates hook/reel or starts next cast
   if (fishing.isActive() && !e.repeat && (e.code === "Space" || e.code === "KeyE")) {
     if (fishing.getState() === "result") {
       if (!fishing.canDismissResult()) return;
@@ -328,7 +524,7 @@ window.addEventListener("keydown", (e) => {
     return;
   }
 
-  if (codexModal.classList.contains("open")) return;
+  if (isModalOpen()) return;
 
   keys.add(e.code);
   if (e.code === "KeyE" && !e.repeat) interact();
@@ -341,6 +537,15 @@ window.addEventListener("blur", () => {
   keys.clear();
   resetStick();
   lookPointerId = null;
+});
+
+function flushPositionOnExit() {
+  if (!gameEntered) return;
+  store.updatePlayerPosition(avatar.position.x, avatar.position.z, yaw, true);
+}
+window.addEventListener("beforeunload", flushPositionOnExit);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") flushPositionOnExit();
 });
 
 // Multi-touch safe camera orbit drag on canvas
@@ -432,21 +637,35 @@ function nearestSpot() {
 }
 
 function interact() {
-  if (!gameEntered || codexModal.classList.contains("open")) return;
+  if (!gameEntered || isModalOpen()) return;
   if (fishing.isActive()) {
     fishing.triggerAction();
     return;
   }
   if (!activePrompt || actionCooldown > 0) return;
-  actionCooldown = 0.5;
+  actionCooldown = 0.45;
+
   if (activePrompt.action === "fish") {
     keys.clear();
     resetStick();
+    store.updatePlayerPosition(avatar.position.x, avatar.position.z, yaw, true);
     fishing.start();
   } else if (activePrompt.action === "rest") {
-    showMessage("☕ You take a quiet moment on the cottage bench.");
-  } else {
-    showMessage("🌼 You gathered fresh island wildflowers.");
+    store.recordRest();
+    showMessage("☕ You take a peaceful rest on the cottage bench.");
+  } else if (activePrompt.action === "gather") {
+    const cd = getForageCooldown(activePrompt.id);
+    if (cd > 0) {
+      showMessage(`🌱 Still regrowing... ready in ${Math.ceil(cd)}s.`, 1800);
+      return;
+    }
+    const harvested = harvestForageNode(activePrompt.id);
+    if (harvested) {
+      const item = ITEMS_BY_ID[harvested.itemId];
+      const newQty = store.recordForage(harvested.itemId, 1);
+      store.updatePlayerPosition(avatar.position.x, avatar.position.z, yaw, true);
+      showMessage(`${item.icon} Gathered ${item.name}! (In Bag: ×${newQty})`);
+    }
   }
 }
 interactionButton.addEventListener("click", interact);
@@ -490,10 +709,8 @@ function update(dt, time) {
 
   avatar.position.addScaledVector(moveWorld, speed * dt);
 
-  // Enforce elliptical shoreline + pier corridor
   constrainToWalkableArea(avatar.position, prevPos);
 
-  // Horizontal circular obstacle collision
   const avatarRadius = 0.46;
   for (const obstacle of solidCircles) {
     const dx = avatar.position.x - obstacle.x;
@@ -512,7 +729,6 @@ function update(dt, time) {
   }
   constrainToWalkableArea(avatar.position, prevPos);
 
-  // Vertical terrain & pier deck grounding + jump physics
   const groundY = getGroundHeight(avatar.position.x, avatar.position.z);
   if (!onGround) {
     velocityY -= 15.5 * dt;
@@ -526,12 +742,12 @@ function update(dt, time) {
     avatar.position.y = groundY;
   }
 
-  // Smooth avatar facing rotation & walking stride animation
   const moving = moveWorld.lengthSq() > 0.008;
   if (moving) {
     const targetRot = Math.atan2(moveWorld.x, moveWorld.z);
     avatar.rotation.y = lerpAngle(avatar.rotation.y, targetRot, 1 - Math.exp(-14 * dt));
     visualRoot.position.y = onGround ? Math.abs(Math.sin(time * 11)) * 0.05 : 0;
+    store.updatePlayerPosition(avatar.position.x, avatar.position.z, yaw, false);
   } else {
     visualRoot.position.y = 0;
   }
@@ -540,10 +756,7 @@ function update(dt, time) {
   const stride = moving && onGround ? Math.sin(time * 10.5) : 0;
   for (const limb of limbs) {
     limb.leg.rotation.x = stride * 0.62 * limb.side;
-    if (fishing.isMovementLocked() && limb.side === 1) {
-      // Right arm pose is controlled by fishing.update()
-      continue;
-    }
+    if (fishing.isMovementLocked() && limb.side === 1) continue;
     if (waveTime > 0 && limb.side === 1) {
       limb.arm.rotation.x = -2.45;
       limb.arm.rotation.z = 0.45 + Math.sin(time * 14) * 0.32;
@@ -553,22 +766,9 @@ function update(dt, time) {
     }
   }
 
-  // Update 3D fishing bobber, line, and mini-game state
   fishing.update(dt, time);
+  updateWorldProps(dt, time);
 
-  // Pulse spot rings softly
-  for (let i = 0; i < spotRings.length; i++) {
-    const s = 1 + Math.sin(time * 2.5 + i) * 0.07;
-    spotRings[i].scale.set(s, s, 1);
-  }
-
-  // Drift clouds gently
-  for (let i = 0; i < clouds.length; i++) {
-    clouds[i].position.x += dt * (0.22 + (i % 3) * 0.08);
-    if (clouds[i].position.x > 58) clouds[i].position.x = -58;
-  }
-
-  // Interaction detection & adaptive HUD labels
   actionCooldown = Math.max(0, actionCooldown - dt);
   activePrompt = fishing.isActive() ? null : nearestSpot();
   interactionButton.classList.toggle("visible", !!activePrompt);
@@ -579,20 +779,28 @@ function update(dt, time) {
       ? "WATCH BOBBER · TAP HOOK & REEL IN THE GREEN ZONE"
       : "FISHING · SPACE / E TO HOOK & REEL · ESC TO CANCEL";
   } else if (activePrompt) {
-    interactionButton.textContent = touchUI
-      ? activePrompt.promptLabel
-      : `${activePrompt.promptLabel} · E`;
-    desktopHint.textContent = touchUI
-      ? `NEAR ${activePrompt.name.toUpperCase()} · TAP ${activePrompt.promptLabel}`
-      : `NEAR ${activePrompt.name.toUpperCase()} · PRESS E TO ${activePrompt.promptLabel}`;
+    const cd = activePrompt.action === "gather" ? getForageCooldown(activePrompt.id) : 0;
+    interactionButton.classList.toggle("cooldown", cd > 0);
+    if (cd > 0) {
+      const sec = Math.ceil(cd);
+      interactionButton.textContent = `REGROWING ${sec}S`;
+      desktopHint.textContent = `${activePrompt.name.toUpperCase()} · REGROWING IN ${sec}S`;
+    } else {
+      interactionButton.textContent = touchUI
+        ? activePrompt.promptLabel
+        : `${activePrompt.promptLabel} · E`;
+      desktopHint.textContent = touchUI
+        ? `NEAR ${activePrompt.name.toUpperCase()} · TAP ${activePrompt.promptLabel}`
+        : `NEAR ${activePrompt.name.toUpperCase()} · PRESS E TO ${activePrompt.promptLabel}`;
+    }
   } else {
+    interactionButton.classList.remove("cooldown");
     interactionButton.textContent = "INTERACT";
     desktopHint.textContent = touchUI
-      ? "LEFT STICK TO WALK · DRAG SCREEN TO LOOK"
-      : "WASD / ARROWS · DRAG LOOK · SPACE JUMP · E INTERACT · C CODEX";
+      ? "LEFT STICK WALK · DRAG LOOK · TAP BAG / CODEX"
+      : "WASD MOVE · DRAG LOOK · SPACE JUMP · E INTERACT · I BAG · C CODEX";
   }
 
-  // Third-person orbit camera with terrain clearance
   camTarget.set(
     avatar.position.x - Math.sin(yaw) * camDistance,
     avatar.position.y + 2.15 + Math.sin(pitch) * camDistance,
@@ -603,8 +811,6 @@ function update(dt, time) {
 
   camera.position.lerp(camTarget, 1 - Math.exp(-8 * dt));
   camera.lookAt(avatar.position.x, avatar.position.y + 1.25, avatar.position.z);
-
-  water.position.y = ISLAND_CONFIG.waterLevel + Math.sin(time * 0.85) * 0.03;
 }
 
 updateHudCounters();
@@ -628,6 +834,6 @@ window.addEventListener("resize", () => {
 
 showMessage(
   isTouchLayout()
-    ? "Use the left stick to walk. Cast a line at the pier!"
-    : "Explore with WASD. Visit the pier to fish or press C for Codex."
+    ? "Use the left stick to walk. Gather keepsakes & fish at the pier!"
+    : "Explore with WASD. Gather items, fish at the pier, press I for Bag."
 );

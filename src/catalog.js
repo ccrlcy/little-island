@@ -132,6 +132,47 @@ export const FISH_CATALOG = [
   }
 ];
 
+export const FORAGE_CATALOG = [
+  {
+    id: "sunpetal_flower",
+    name: "Sunpetal Blossom",
+    category: "forage",
+    icon: "🌼",
+    accent: "#f3d77c",
+    rarity: "common",
+    description: "Fragrant golden-pink petals gathered from the sunny island garden."
+  },
+  {
+    id: "coral_seashell",
+    name: "Pearlescent Seashell",
+    category: "forage",
+    icon: "🐚",
+    accent: "#f2b7b0",
+    rarity: "uncommon",
+    description: "A smooth pastel shell washed onto the sandy shore by gentle waves."
+  },
+  {
+    id: "breeze_lavender",
+    name: "Sea-Breeze Lavender",
+    category: "forage",
+    icon: "🌿",
+    accent: "#c5aee8",
+    rarity: "uncommon",
+    description: "Calming coastal herbs growing along the breezy eastern hillside."
+  },
+  {
+    id: "pine_mushroom",
+    name: "Cozy Pine Mushroom",
+    category: "forage",
+    icon: "🍄",
+    accent: "#d9826c",
+    rarity: "rare",
+    description: "Plump earthy mushrooms tucked beneath shady western pine roots."
+  }
+];
+
+export const ALL_ITEMS = [...FISH_CATALOG, ...FORAGE_CATALOG];
+export const ITEMS_BY_ID = Object.fromEntries(ALL_ITEMS.map((item) => [item.id, item]));
 export const FISH_BY_ID = Object.fromEntries(FISH_CATALOG.map((f) => [f.id, f]));
 
 export function rollRandomFish(rng = Math.random) {
@@ -147,8 +188,7 @@ export function rollRandomFish(rng = Math.random) {
     }
   }
   const pool = FISH_CATALOG.filter((f) => f.rarity === chosenRarity);
-  const species = pool[Math.floor(rng() * pool.length)] || FISH_CATALOG[0];
-  return species;
+  return pool[Math.floor(rng() * pool.length)] || FISH_CATALOG[0];
 }
 
 export function rollFishLengthCm(species, isPerfect = false, rng = Math.random) {

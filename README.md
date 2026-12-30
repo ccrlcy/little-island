@@ -27,3 +27,6 @@ Three.js is loaded from jsDelivr via an import map. No backend, account system, 
 2. Add fishing and collectible loop.
 3. Add guest identity and persistence.
 4. Add real-time multiplayer after the core loop is validated.
+
+## Status
+Stage 1 (stabilization), Stage 2 (fishing + codex), Stage 3 (foraging, bag, local save) implemented. Controls: WASD move, drag look, Space jump, E interact, I bag, C codex, Q wave. See PROJECT_HANDOFF.md.
