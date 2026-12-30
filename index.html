@@ -36,6 +36,13 @@
       align-items: flex-end;
       gap: 8px;
     }
+    .hud-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
     .status {
       padding: 8px 13px;
       border: 1px solid #ffffffaa;
@@ -50,13 +57,31 @@
       padding: 7px 12px;
       border-radius: 999px;
       border: 1px solid #ffffff99;
-      background: #ffffffb5;
+      background: #ffffffc4;
       backdrop-filter: blur(10px);
       font-size: 10px;
       font-weight: 800;
       letter-spacing: .05em;
       white-space: nowrap;
     }
+    .hud-btn {
+      pointer-events: auto;
+      padding: 7px 12px;
+      border-radius: 999px;
+      border: 1px solid #ffffffcc;
+      background: #fffdf6de;
+      backdrop-filter: blur(10px);
+      color: #23464a;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .05em;
+      cursor: pointer;
+      box-shadow: 0 4px 14px #1d494d18;
+      touch-action: manipulation;
+      transition: transform .15s ease, background .15s ease;
+    }
+    .hud-btn:hover { background: #ffffff; }
+    .hud-btn:active { transform: scale(0.96); }
 
     .hint {
       position: absolute;
@@ -70,7 +95,7 @@
       backdrop-filter: blur(12px);
       font-size: 11px;
       font-weight: 600;
-      max-width: min(86vw, 520px);
+      max-width: min(86vw, 560px);
       text-align: center;
       white-space: nowrap;
       overflow: hidden;
@@ -81,7 +106,7 @@
     #message {
       position: absolute;
       left: 50%;
-      top: max(76px, calc(env(safe-area-inset-top) + 64px));
+      top: max(84px, calc(env(safe-area-inset-top) + 72px));
       transform: translate(-50%, -8px);
       opacity: 0;
       transition: opacity .25s ease, transform .25s ease;
@@ -148,6 +173,333 @@
     }
     #interact.visible { opacity: 1; pointer-events: auto; transform: translateY(0); }
     #interact:active { transform: scale(0.96); background: #23615b; }
+
+    /* Fishing Mini-game Panel */
+    #fishing-panel {
+      position: fixed;
+      left: 50%;
+      bottom: max(76px, calc(env(safe-area-inset-bottom) + 64px));
+      transform: translate(-50%, 14px);
+      width: min(360px, calc(100vw - 32px));
+      padding: 16px 18px;
+      border-radius: 22px;
+      background: #f9fffbf2;
+      border: 1.5px solid #ffffff;
+      box-shadow: 0 20px 50px #153c4038;
+      backdrop-filter: blur(14px);
+      color: #214449;
+      z-index: 6;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity .2s ease, transform .2s ease, visibility .2s ease;
+      text-align: center;
+    }
+    #fishing-panel.open {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transform: translate(-50%, 0);
+    }
+    #fishing-bite-badge {
+      display: none;
+      margin: 0 auto 6px;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: #ff6b4a;
+      color: white;
+      font-size: 20px;
+      font-weight: 900;
+      line-height: 38px;
+      box-shadow: 0 6px 18px #ff6b4a66;
+      animation: popPulse .35s infinite alternate;
+    }
+    #fishing-bite-badge.show { display: block; }
+    @keyframes popPulse {
+      from { transform: scale(0.94); }
+      to { transform: scale(1.1); }
+    }
+    #fishing-status { font-size: 14px; font-weight: 850; letter-spacing: .02em; }
+    #fishing-subtext { margin-top: 3px; font-size: 11px; color: #5c7b80; }
+
+    #fishing-track-wrap {
+      margin-top: 13px;
+    }
+    #fishing-track-wrap.hidden { display: none; }
+    .fishing-track {
+      position: relative;
+      height: 26px;
+      border-radius: 999px;
+      background: #dceceb;
+      border: 1px solid #bfd7d5;
+      overflow: hidden;
+    }
+    #fishing-zone {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: #67c587;
+      border-radius: 999px;
+    }
+    #fishing-perfect {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: #ffd15c;
+      border-radius: 999px;
+    }
+    #fishing-marker {
+      position: absolute;
+      top: 50%;
+      width: 22px;
+      height: 22px;
+      margin-left: -11px;
+      margin-top: -11px;
+      border-radius: 50%;
+      background: #1a4349;
+      color: #ffffff;
+      font-size: 12px;
+      line-height: 22px;
+      text-align: center;
+      box-shadow: 0 2px 8px #00000038;
+    }
+
+    .fishing-controls {
+      margin-top: 14px;
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+    }
+    #fishing-action-btn {
+      flex: 1;
+      padding: 12px 16px;
+      border: 0;
+      border-radius: 999px;
+      background: #6d8f8b;
+      color: white;
+      font-size: 12px;
+      font-weight: 850;
+      letter-spacing: .05em;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: background .15s ease, transform .1s ease;
+    }
+    #fishing-action-btn.urgent {
+      background: #ea5b43;
+      box-shadow: 0 8px 20px #ea5b4355;
+    }
+    #fishing-action-btn.reel {
+      background: #2d7770;
+      box-shadow: 0 8px 20px #2d77704d;
+    }
+    #fishing-action-btn:active { transform: scale(0.97); }
+    #fishing-cancel-btn {
+      padding: 12px 14px;
+      border: 1px solid #cddfdb;
+      border-radius: 999px;
+      background: #ffffff;
+      color: #517074;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    /* Catch Result Card */
+    #catch-card {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      background: #173a3f45;
+      backdrop-filter: blur(5px);
+      z-index: 7;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity .22s ease, visibility .22s ease;
+    }
+    #catch-card.open { opacity: 1; visibility: visible; pointer-events: auto; }
+    .catch-dialog {
+      width: min(360px, 100%);
+      padding: 24px 22px 20px;
+      border-radius: 26px;
+      background: #fcfffdf7;
+      border: 1.5px solid #ffffff;
+      box-shadow: 0 24px 70px #12333840;
+      text-align: center;
+      color: #214449;
+    }
+    #catch-icon {
+      width: 68px;
+      height: 68px;
+      margin: 0 auto 12px;
+      border-radius: 22px;
+      display: grid;
+      place-items: center;
+      font-size: 36px;
+      background: #e3f2ea;
+    }
+    #catch-rarity {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 850;
+      letter-spacing: .08em;
+    }
+    #catch-name { margin: 8px 0 4px; font-size: 21px; font-weight: 850; }
+    #catch-meta { font-size: 12px; font-weight: 700; color: #4d7074; }
+    #catch-badges {
+      margin-top: 8px;
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .catch-badge {
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .03em;
+    }
+    #catch-desc {
+      margin: 12px 0 18px;
+      font-size: 12px;
+      line-height: 1.55;
+      color: #5b797d;
+    }
+    .catch-actions {
+      display: flex;
+      gap: 8px;
+    }
+    .catch-actions button {
+      flex: 1;
+      padding: 12px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    #catch-again-btn {
+      border: 0;
+      background: #2d7770;
+      color: white;
+      box-shadow: 0 8px 18px #2d77703b;
+    }
+    #catch-close-btn {
+      border: 1px solid #cbe0dc;
+      background: #ffffff;
+      color: #35585d;
+    }
+
+    /* Fish Collection Codex Modal */
+    #codex-modal {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 18px;
+      background: #14353a54;
+      backdrop-filter: blur(6px);
+      z-index: 8;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity .22s ease, visibility .22s ease;
+    }
+    #codex-modal.open { opacity: 1; visibility: visible; pointer-events: auto; }
+    .codex-dialog {
+      width: min(560px, 100%);
+      max-height: min(82vh, 640px);
+      display: flex;
+      flex-direction: column;
+      border-radius: 26px;
+      background: #f9fffcf8;
+      border: 1.5px solid #ffffff;
+      box-shadow: 0 26px 80px #102f3447;
+      color: #214449;
+      overflow: hidden;
+    }
+    .codex-header {
+      padding: 18px 20px 14px;
+      border-bottom: 1px solid #e2efec;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .codex-header h2 { margin: 0; font-size: 16px; letter-spacing: .06em; font-weight: 850; }
+    .codex-summary { margin-top: 3px; font-size: 11px; color: #5b7a7e; font-weight: 600; }
+    .codex-close {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid #d4e5e2;
+      background: #ffffff;
+      color: #36595e;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .codex-progress-track {
+      height: 6px;
+      background: #e2efec;
+      width: 100%;
+    }
+    #codex-progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #439a86, #6ec3d4);
+      transition: width .3s ease;
+    }
+    #codex-grid {
+      padding: 16px;
+      overflow-y: auto;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      touch-action: pan-y;
+    }
+    .codex-entry {
+      padding: 12px;
+      border-radius: 16px;
+      border: 1px solid #dfece9;
+      background: #ffffff;
+      display: flex;
+      gap: 11px;
+      align-items: flex-start;
+    }
+    .codex-entry.locked {
+      background: #f1f7f6;
+      opacity: 0.78;
+    }
+    .codex-thumb {
+      width: 44px;
+      height: 44px;
+      flex-shrink: 0;
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      font-size: 22px;
+      background: #e8f3f0;
+    }
+    .codex-info { min-width: 0; flex: 1; }
+    .codex-rarity {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 9px;
+      font-weight: 850;
+      letter-spacing: .06em;
+    }
+    .codex-title { margin: 4px 0 2px; font-size: 13px; font-weight: 800; }
+    .codex-stats { font-size: 10px; font-weight: 700; color: #44726c; }
+    .codex-lore { margin-top: 4px; font-size: 10.5px; line-height: 1.45; color: #648084; }
 
     #mobile-controls {
       display: none;
@@ -252,13 +604,13 @@
     body.touch-mode .mobile-sub-actions { display: flex; }
     body.touch-mode .hint {
       bottom: auto;
-      top: max(68px, calc(env(safe-area-inset-top) + 56px));
+      top: max(84px, calc(env(safe-area-inset-top) + 72px));
       font-size: 10px;
       padding: 6px 12px;
       max-width: min(82vw, 340px);
     }
     body.touch-mode #message {
-      top: max(106px, calc(env(safe-area-inset-top) + 94px));
+      top: max(120px, calc(env(safe-area-inset-top) + 108px));
     }
 
     @media (pointer: coarse), (hover: none), (max-width: 820px) {
@@ -266,16 +618,20 @@
       .mobile-sub-actions { display: flex; }
       .hint {
         bottom: auto;
-        top: max(68px, calc(env(safe-area-inset-top) + 56px));
+        top: max(84px, calc(env(safe-area-inset-top) + 72px));
         font-size: 10px;
         padding: 6px 12px;
         max-width: min(82vw, 340px);
       }
       #message {
-        top: max(106px, calc(env(safe-area-inset-top) + 94px));
+        top: max(120px, calc(env(safe-area-inset-top) + 108px));
+      }
+      #fishing-panel {
+        bottom: max(154px, calc(env(safe-area-inset-bottom) + 144px));
       }
     }
-    @media (max-width: 480px) {
+    @media (max-width: 540px) {
+      #codex-grid { grid-template-columns: 1fr; }
       .status { font-size: 10px; padding: 7px 10px; }
       .brand strong { font-size: 11px; letter-spacing: .18em; }
       .brand span { font-size: 9px; }
@@ -295,10 +651,13 @@
       </div>
       <div class="hud-pills">
         <div class="status">☀ &nbsp; SUNNY · DAY 01</div>
-        <div id="fish-count">FISH 0</div>
+        <div class="hud-row">
+          <div id="fish-count">🐟 FISH 0</div>
+          <button id="codex-btn" class="hud-btn" type="button">📖 CODEX 0/8</button>
+        </div>
       </div>
     </div>
-    <div class="hint" id="desktop-hint">WASD / ARROWS · DRAG TO LOOK · SPACE JUMP · Q WAVE · E INTERACT</div>
+    <div class="hint" id="desktop-hint">WASD / ARROWS · DRAG LOOK · SPACE JUMP · E INTERACT · C CODEX</div>
     <div id="message">Welcome to the island.</div>
   </div>
 
@@ -313,6 +672,57 @@
   <div id="mobile-controls">
     <div id="stick-base"><div id="stick"></div></div>
     <div id="look-hint">DRAG SCREEN TO LOOK AROUND</div>
+  </div>
+
+  <!-- Stage 2: Fishing Mini-game Panel -->
+  <div id="fishing-panel" data-fishing-state="idle">
+    <div id="fishing-bite-badge">!</div>
+    <div id="fishing-status">Waiting for a bite...</div>
+    <div id="fishing-subtext">Watch the red bobber on the water</div>
+    <div id="fishing-track-wrap" class="hidden">
+      <div class="fishing-track">
+        <div id="fishing-zone"></div>
+        <div id="fishing-perfect"></div>
+        <div id="fishing-marker">🐟</div>
+      </div>
+    </div>
+    <div class="fishing-controls">
+      <button id="fishing-action-btn" type="button">WAIT FOR BITE...</button>
+      <button id="fishing-cancel-btn" type="button">✕ Stop</button>
+    </div>
+  </div>
+
+  <!-- Stage 2: Fish Catch Result Card -->
+  <div id="catch-card">
+    <div class="catch-dialog">
+      <div id="catch-icon">🐟</div>
+      <span id="catch-rarity">COMMON</span>
+      <h3 id="catch-name">Sunny Minnow</h3>
+      <div id="catch-meta">Size: 12.4 cm</div>
+      <div id="catch-badges"></div>
+      <p id="catch-desc">A cheerful silver-blue swimmer.</p>
+      <div class="catch-actions">
+        <button id="catch-again-btn" type="button">🎣 FISH AGAIN</button>
+        <button id="catch-close-btn" type="button">KEEP &amp; CLOSE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stage 2: Fish Collection Codex Modal -->
+  <div id="codex-modal" role="dialog" aria-modal="true" aria-labelledby="codex-heading">
+    <div class="codex-dialog">
+      <div class="codex-header">
+        <div>
+          <h2 id="codex-heading">📖 ISLAND FISH CODEX</h2>
+          <div class="codex-summary" id="codex-summary">Discovered 0 / 8 species · Total caught: 0</div>
+        </div>
+        <button id="codex-close-btn" class="codex-close" type="button" aria-label="Close Codex">✕</button>
+      </div>
+      <div class="codex-progress-track">
+        <div id="codex-progress-bar"></div>
+      </div>
+      <div id="codex-grid"></div>
+    </div>
   </div>
 
   <div id="intro">

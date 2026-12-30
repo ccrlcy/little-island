@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { FISH_CATALOG, RARITY_TIERS } from "./catalog.js";
+import { createFishingSystem } from "./fishing.js";
 import {
   ISLAND_CONFIG,
   buildIslandWorld,
@@ -87,6 +89,7 @@ for (const side of [-1, 1]) {
 }
 
 const limbs = [];
+let rightArmGroup = null;
 for (const side of [-1, 1]) {
   const leg = new THREE.Group();
   leg.position.set(side * 0.2, 0.62, 0);
@@ -100,6 +103,7 @@ for (const side of [-1, 1]) {
   const arm = new THREE.Group();
   arm.position.set(side * 0.48, 1.34, 0);
   visualRoot.add(arm);
+  if (side === 1) rightArmGroup = arm;
 
   const armMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.36, 4, 8), mat("#f0be93"));
   armMesh.position.y = -0.23;
@@ -120,7 +124,7 @@ camera.position.set(
 );
 camera.lookAt(avatar.position.x, avatar.position.y + 1.2, avatar.position.z);
 
-// Input & state
+// Input & game state
 const keys = new Set();
 let gameEntered = false;
 let moveX = 0;
@@ -136,6 +140,9 @@ let fishCount = 0;
 let activePrompt = null;
 let actionCooldown = 0;
 
+// Codex records: { [fishId]: { count: number, bestCm: number } }
+const codexRecords = {};
+
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const touchMedia = window.matchMedia("(pointer: coarse), (hover: none), (max-width: 820px)");
 const stickBase = document.querySelector("#stick-base");
@@ -144,6 +151,12 @@ const lookHint = document.querySelector("#look-hint");
 const desktopHint = document.querySelector("#desktop-hint");
 const interactionButton = document.querySelector("#interact");
 const fishLabel = document.querySelector("#fish-count");
+const codexBtn = document.querySelector("#codex-btn");
+const codexModal = document.querySelector("#codex-modal");
+const codexCloseBtn = document.querySelector("#codex-close-btn");
+const codexGrid = document.querySelector("#codex-grid");
+const codexSummary = document.querySelector("#codex-summary");
+const codexProgressBar = document.querySelector("#codex-progress-bar");
 const introEl = document.querySelector("#intro");
 
 function isTouchLayout() {
@@ -158,14 +171,110 @@ function showMessage(text, duration = 2600) {
   showMessage.timer = setTimeout(() => el.classList.remove("show"), duration);
 }
 
+function updateHudCounters() {
+  const discoveredCount = Object.keys(codexRecords).length;
+  fishLabel.textContent = `🐟 FISH ${fishCount}`;
+  codexBtn.textContent = `📖 CODEX ${discoveredCount}/${FISH_CATALOG.length}`;
+}
+
+function renderCodexModal() {
+  const discoveredCount = Object.keys(codexRecords).length;
+  const pct = Math.round((discoveredCount / FISH_CATALOG.length) * 100);
+  codexSummary.textContent = `Discovered ${discoveredCount} / ${FISH_CATALOG.length} species · Total caught: ${fishCount}`;
+  codexProgressBar.style.width = `${pct}%`;
+
+  codexGrid.innerHTML = "";
+  for (const fish of FISH_CATALOG) {
+    const rec = codexRecords[fish.id];
+    const tier = RARITY_TIERS[fish.rarity];
+    const card = document.createElement("div");
+    card.className = rec ? "codex-entry" : "codex-entry locked";
+
+    const thumb = document.createElement("div");
+    thumb.className = "codex-thumb";
+    thumb.textContent = rec ? fish.icon : "❓";
+    if (rec) thumb.style.background = tier.bg;
+
+    const info = document.createElement("div");
+    info.className = "codex-info";
+
+    const badge = document.createElement("span");
+    badge.className = "codex-rarity";
+    badge.textContent = tier.label;
+    badge.style.color = tier.color;
+    badge.style.background = tier.bg;
+
+    const title = document.createElement("div");
+    title.className = "codex-title";
+    title.textContent = rec ? fish.name : "???";
+
+    const stats = document.createElement("div");
+    stats.className = "codex-stats";
+    stats.textContent = rec
+      ? `Caught: ${rec.count} · Best: ${rec.bestCm.toFixed(1)} cm`
+      : "Undiscovered species";
+
+    const lore = document.createElement("div");
+    lore.className = "codex-lore";
+    lore.textContent = rec
+      ? fish.description
+      : "Cast your line at the fishing pier to discover.";
+
+    info.append(badge, title, stats, lore);
+    card.append(thumb, info);
+    codexGrid.appendChild(card);
+  }
+}
+
+function toggleCodex(forceOpen) {
+  if (!gameEntered) return;
+  const shouldOpen =
+    forceOpen !== undefined ? forceOpen : !codexModal.classList.contains("open");
+  if (shouldOpen) {
+    renderCodexModal();
+    codexModal.classList.add("open");
+  } else {
+    codexModal.classList.remove("open");
+  }
+}
+
+codexBtn.addEventListener("click", () => toggleCodex());
+codexCloseBtn.addEventListener("click", () => toggleCodex(false));
+codexModal.addEventListener("click", (e) => {
+  if (e.target === codexModal) toggleCodex(false);
+});
+
+const fishing = createFishingSystem({
+  scene,
+  avatar,
+  rightArm: rightArmGroup,
+  onMessage: showMessage,
+  onCatch: ({ species, lengthCm }) => {
+    fishCount++;
+    const prev = codexRecords[species.id];
+    const isNewSpecies = !prev;
+    const isNewRecord = !prev || lengthCm > prev.bestCm;
+    codexRecords[species.id] = {
+      count: (prev?.count || 0) + 1,
+      bestCm: prev ? Math.max(prev.bestCm, lengthCm) : lengthCm
+    };
+    updateHudCounters();
+    return { isNewSpecies, isNewRecord };
+  }
+});
+
+function isOverlayBlockingMovement() {
+  return fishing.isActive() || codexModal.classList.contains("open");
+}
+
 function triggerJump() {
-  if (!gameEntered || !onGround) return;
+  if (!gameEntered || !onGround || isOverlayBlockingMovement()) return;
   velocityY = 5.6;
   onGround = false;
 }
 
 function triggerWave() {
-  if (!gameEntered) return;
+  if (!gameEntered || isOverlayBlockingMovement()) return;
   waveTime = 1.4;
   showMessage("👋 Hello there! What a peaceful day on the island.", 2000);
 }
@@ -173,7 +282,7 @@ function triggerWave() {
 document.querySelector("#enter").addEventListener("click", () => {
   gameEntered = true;
   introEl.classList.add("hidden");
-  showMessage("You made it. Walk down the path or visit the pier!");
+  showMessage("You made it. Walk down the path or cast a line at the pier!");
 });
 
 document.querySelector("#jump-btn").addEventListener("click", triggerJump);
@@ -189,6 +298,38 @@ window.addEventListener("keydown", (e) => {
     }
     return;
   }
+
+  if (e.code === "Escape") {
+    if (codexModal.classList.contains("open")) {
+      toggleCodex(false);
+      return;
+    }
+    if (fishing.isActive()) {
+      fishing.cancel();
+      showMessage("Put away your fishing rod.", 1600);
+      return;
+    }
+  }
+
+  if (e.code === "KeyC" && !e.repeat && !fishing.isMovementLocked()) {
+    toggleCodex();
+    return;
+  }
+
+  // While fishing mini-game is active, Space or E operates hook/reel or starts next cast
+  if (fishing.isActive() && !e.repeat && (e.code === "Space" || e.code === "KeyE")) {
+    if (fishing.getState() === "result") {
+      if (!fishing.canDismissResult()) return;
+      if (e.code === "KeyE") fishing.start();
+      else fishing.cancel();
+    } else {
+      fishing.triggerAction();
+    }
+    return;
+  }
+
+  if (codexModal.classList.contains("open")) return;
+
   keys.add(e.code);
   if (e.code === "KeyE" && !e.repeat) interact();
   if (e.code === "KeyQ" && !e.repeat) triggerWave();
@@ -291,16 +432,17 @@ function nearestSpot() {
 }
 
 function interact() {
-  if (!gameEntered || !activePrompt || actionCooldown > 0) return;
-  actionCooldown = 0.7;
+  if (!gameEntered || codexModal.classList.contains("open")) return;
+  if (fishing.isActive()) {
+    fishing.triggerAction();
+    return;
+  }
+  if (!activePrompt || actionCooldown > 0) return;
+  actionCooldown = 0.5;
   if (activePrompt.action === "fish") {
-    fishCount++;
-    fishLabel.textContent = `FISH ${fishCount}`;
-    showMessage(
-      fishCount % 3 === 0
-        ? "✨ A rare little fish! Your collection is growing."
-        : "🐟 You caught a little fish off the pier."
-    );
+    keys.clear();
+    resetStick();
+    fishing.start();
   } else if (activePrompt.action === "rest") {
     showMessage("☕ You take a quiet moment on the cottage bench.");
   } else {
@@ -323,21 +465,20 @@ const camTarget = new THREE.Vector3();
 
 function update(dt, time) {
   const prevPos = avatar.position.clone();
+  const canMove = gameEntered && !isOverlayBlockingMovement();
 
   const rawForward =
-    (gameEntered && (keys.has("KeyW") || keys.has("ArrowUp")) ? 1 : 0) -
-    (gameEntered && (keys.has("KeyS") || keys.has("ArrowDown")) ? 1 : 0) +
-    (gameEntered ? moveY : 0);
+    (canMove && (keys.has("KeyW") || keys.has("ArrowUp")) ? 1 : 0) -
+    (canMove && (keys.has("KeyS") || keys.has("ArrowDown")) ? 1 : 0) +
+    (canMove ? moveY : 0);
   const rawStrafe =
-    (gameEntered && (keys.has("KeyD") || keys.has("ArrowRight")) ? 1 : 0) -
-    (gameEntered && (keys.has("KeyA") || keys.has("ArrowLeft")) ? 1 : 0) +
-    (gameEntered ? moveX : 0);
+    (canMove && (keys.has("KeyD") || keys.has("ArrowRight")) ? 1 : 0) -
+    (canMove && (keys.has("KeyA") || keys.has("ArrowLeft")) ? 1 : 0) +
+    (canMove ? moveX : 0);
 
   inputVec.set(rawStrafe, rawForward);
   if (inputVec.length() > 1) inputVec.normalize();
 
-  // Camera-relative movement on XZ plane:
-  // forwardDir points from camera toward avatar; rightDir = forwardDir × Up = (-cos(yaw), 0, sin(yaw))
   forwardDir.set(Math.sin(yaw), 0, Math.cos(yaw));
   rightDir.set(-forwardDir.z, 0, forwardDir.x);
 
@@ -352,7 +493,7 @@ function update(dt, time) {
   // Enforce elliptical shoreline + pier corridor
   constrainToWalkableArea(avatar.position, prevPos);
 
-  // Horizontal circular obstacle collision (active even while jumping so avatar cannot land inside cottage/trees)
+  // Horizontal circular obstacle collision
   const avatarRadius = 0.46;
   for (const obstacle of solidCircles) {
     const dx = avatar.position.x - obstacle.x;
@@ -399,6 +540,10 @@ function update(dt, time) {
   const stride = moving && onGround ? Math.sin(time * 10.5) : 0;
   for (const limb of limbs) {
     limb.leg.rotation.x = stride * 0.62 * limb.side;
+    if (fishing.isMovementLocked() && limb.side === 1) {
+      // Right arm pose is controlled by fishing.update()
+      continue;
+    }
     if (waveTime > 0 && limb.side === 1) {
       limb.arm.rotation.x = -2.45;
       limb.arm.rotation.z = 0.45 + Math.sin(time * 14) * 0.32;
@@ -407,6 +552,9 @@ function update(dt, time) {
       limb.arm.rotation.z = 0;
     }
   }
+
+  // Update 3D fishing bobber, line, and mini-game state
+  fishing.update(dt, time);
 
   // Pulse spot rings softly
   for (let i = 0; i < spotRings.length; i++) {
@@ -422,11 +570,15 @@ function update(dt, time) {
 
   // Interaction detection & adaptive HUD labels
   actionCooldown = Math.max(0, actionCooldown - dt);
-  activePrompt = nearestSpot();
+  activePrompt = fishing.isActive() ? null : nearestSpot();
   interactionButton.classList.toggle("visible", !!activePrompt);
   const touchUI = isTouchLayout();
 
-  if (activePrompt) {
+  if (fishing.isMovementLocked()) {
+    desktopHint.textContent = touchUI
+      ? "WATCH BOBBER · TAP HOOK & REEL IN THE GREEN ZONE"
+      : "FISHING · SPACE / E TO HOOK & REEL · ESC TO CANCEL";
+  } else if (activePrompt) {
     interactionButton.textContent = touchUI
       ? activePrompt.promptLabel
       : `${activePrompt.promptLabel} · E`;
@@ -437,7 +589,7 @@ function update(dt, time) {
     interactionButton.textContent = "INTERACT";
     desktopHint.textContent = touchUI
       ? "LEFT STICK TO WALK · DRAG SCREEN TO LOOK"
-      : "WASD / ARROWS · DRAG TO LOOK · SPACE JUMP · Q WAVE · E INTERACT";
+      : "WASD / ARROWS · DRAG LOOK · SPACE JUMP · E INTERACT · C CODEX";
   }
 
   // Third-person orbit camera with terrain clearance
@@ -454,6 +606,8 @@ function update(dt, time) {
 
   water.position.y = ISLAND_CONFIG.waterLevel + Math.sin(time * 0.85) * 0.03;
 }
+
+updateHudCounters();
 
 let last = performance.now();
 function animate(now) {
@@ -474,6 +628,6 @@ window.addEventListener("resize", () => {
 
 showMessage(
   isTouchLayout()
-    ? "Use the left stick to walk. Tap buttons near island spots."
-    : "Explore with WASD. Visit the cottage, garden, or fishing pier."
+    ? "Use the left stick to walk. Cast a line at the pier!"
+    : "Explore with WASD. Visit the pier to fish or press C for Codex."
 );
