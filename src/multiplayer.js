@@ -21,7 +21,8 @@ export function createMultiplayerClient({
   onEmoteMessage,
   onServerFeedback,
   onVisibilityChange,
-  onIslandClosed
+  onIslandClosed,
+  onDecorChange
 }) {
   const remotePlayers = new Map();
   let ws = null;
@@ -234,6 +235,9 @@ export function createMultiplayerClient({
           isOwner: currentIsOwner,
           islandId: msg.island || getIslandContext().islandId
         });
+        if (msg.decor && typeof msg.decor === "object") {
+          onDecorChange?.(msg.decor, { fromWelcome: true, isOwner: currentIsOwner });
+        }
         if (Array.isArray(msg.recentChats)) {
           onChatHistory?.(msg.recentChats.filter((c) => !isBlocked(c.id)));
         }
@@ -249,6 +253,11 @@ export function createMultiplayerClient({
           islandId: msg.island || getIslandContext().islandId
         });
         notifyStatus();
+        return;
+      }
+
+      if (msg.type === "decor_updated" && msg.decor && typeof msg.decor === "object") {
+        onDecorChange?.(msg.decor, { fromWelcome: false, islandId: msg.island });
         return;
       }
 
@@ -386,6 +395,12 @@ export function createMultiplayerClient({
     return true;
   }
 
+  function sendDecor(slot, item) {
+    if (ws?.readyState !== WebSocket.OPEN) return false;
+    ws.send(JSON.stringify({ type: "set_decor", slot, item }));
+    return true;
+  }
+
   function sendReport(targetId, reason) {
     if (ws?.readyState !== WebSocket.OPEN) return false;
     ws.send(JSON.stringify({ type: "report", targetId, reason }));
@@ -503,6 +518,7 @@ export function createMultiplayerClient({
     sendChat,
     sendQuickChat,
     sendEmote,
+    sendDecor,
     sendReport,
     sendVisibility,
     refreshBlockedVisibility,

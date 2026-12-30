@@ -2,7 +2,9 @@
 
 > 이 문서는 다른 AI 코딩 도구 또는 개발자가 프로젝트를 이어받을 수 있도록 기획, 기술 구조, 현재 구현 상태, 미완료 항목 및 작업 원칙을 정리한 기준 문서다.
 >
-> 최종 갱신: 2026-12-30 (Stage 4-2 반영)
+> 최종 갱신: 2026-12-30 (Phase E + 수익화 계획 초안 반영)
+>
+> **라이브 URL: https://little-island.ccrlcy.workers.dev** (Cloudflare Workers Free · worker `little-island` · 브랜치 `little-island-prototype` · `main` 병합 없음)
 
 ## 1. 프로젝트 개요
 
@@ -273,3 +275,61 @@ Three.js를 CDN에서 불러오므로 인터넷 연결이 필요하다.
 - `src/storage.js`: `blockedGuestIds` 로컬 저장 및 `blockGuest`/`unblockGuest`/`isBlocked`
 - `src/multiplayer.js`: `chat`/`emote`/`report` 송수신, `state` 신규 원격 유저 생성 시 인원수 동기화(`notifyStatus`), 3회 실패 후 `visibilitychange` 및 30초 저빈도 재연결 시도, 차단 유저 필터링
 - `index.html`, `src/main.js`: 접이식 채팅 서랍(`#chat-drawer`), 미확인 배지, 빠른 이모트 5종 버튼, `#online-modal` 및 채팅 내 차단/신고 모달(`#safety-modal`), 오프라인 연습 모드(`⚪ SOLO`) 지원
+
+## 15. 구현 현황 업데이트 (Phase A~E — 2026-12-30)
+
+### Phase A — 비주얼 폴리시
+- `src/world.js`: 커스텀 셰이더 바다(얕은 청록→깊은 바다·윤슬·수평선), 해안 거품 링, 하늘 돔(지천공), 프로시저럴 모래·잔디·목재 텍스처, 야자수·활엽수 리모델, 판자 오두막(창·문·현관·벤치·우편함·배럴), 밧줄 감은 부두와 따뜻한 랜턴, 언덕 등대
+- `src/avatar.js`: 2.5등신 아바타(밀짚모자·스카프·가방·눈깜빡임), 말풍선 스프라이트
+- 갈매기 4마리, 나비 3마리, 섬 고양이(쓰다듬기 `PET · E` / 근접 인사), 구름
+- `src/audio.js` + `#sound-btn`: Web Audio 파도·바람 소리 토글(광고/외부 에셋 없음)
+- `THREE.PointLight`는 부두 랜턴·등대 2개만 사용(신규 소품은 emissive/basic 재질 원칙)
+
+### Phase B — 개인 섬 · 공개 범위 3모드 · 배 이동
+- 개인 섬 라우팅: 직접 접속 = 내 섬(`localStorage` `my_island_id`, `my_island_owner_token`), `?isle=<friendId>` = 친구 섬 방문
+- 공개 범위 `solo / invite / public`: 주인 토큰 검증 후 변경(`set_visibility`, `POST /api/island/visibility`), `solo` 전환 시 비주인 `island_closed` + 소켓 종료(4003), 방문자는 `#island-closed-card`에서 내 섬으로 복귀
+- `src/travel.js`: 부두→상대 부두 5.8초 나룻배 항해 컷신(스킵 가능), `body.traveling`으로 힌트 숨김
+- `#visibility-btn` / `#home-island-btn` HUD, 초대 링크 복사
+
+### Phase C — 자동대화(EN/KO/JA) · 약관
+- `src/quickChat.js`: 프리셋 칩 6종(`hi`, `tea`, `fish`, `island`, `chill`, `bye`) × KO/EN/JA, `#chat-lang-btn` 언어 순환·`localStorage.little_island_lang` 저장
+- 서버 `quick_chat` 브로드캐스트 + 1초 쿨다운 `rate_limited`
+- `privacy.html` / `terms.html` (KO/EN/JA 토글, `/privacy`·`/terms`로 200 제공), 공개 범위 모달 하단 링크
+
+### Phase D — 코지 활동 4종 추가 (`src/activities.js`)
+- **🍵 차 마시기**: 오두막 벤치에 찻잔 트레이·찜기 스프라이트, `TEA · E` → 앉기 자세 + 타이머 카드(5분/10분/일어나기), `restCount` 증가
+- **🌅 사색**: 등대 언덕 바다 전망 벤치, `REST · E` → `body.contemplating`(HUD·채팅·조이스틱 숨김) + 카메라 천천히 줌아웃 + 프로스티드 바 한 줄 기록(`localStorage.little_island_reflection_note_v1`) + Exit
+- **🌱 농사**: 오두막 길목 3×2 목재 텃밭(6 plots). `FARM · E` → 패널에서 씨앗(딸기/허브/해바라기) 선택 → 심기 → 30초 성장(3D 새싹→성숙 식물) → 수확 시 가방에 작물 추가(`localStorage` `little_island_farm_v1`, `little_island_save_v1`). `src/catalog.js`에 CROP_CATALOG 3종, 가방에 🌱 CROPS 탭
+- **🚣 뱃놀이**: 부두 옆 나룻배(`ROW · E`) → 아바타 탑승, 섬 둘레 타원(27.9×23.2)을 약 33초에 한 바퀴 자동 노젓기 + `STOP · E` 바(수동 정지) 또는 한 바퀴 완주 시 자동 부두 복귀
+- 기존 기능(낚시·채집·고양이·소리·공개범위·이동 컷신·퀵채팅·약관·모바일 HUD) 회귀 검증 완료
+
+### Phase E — 무료 고정 슬롯 꾸미기 (DO SQLite 동기화)
+- `worker/island-room.js`: `decor_state(slot_id PK, item_id, updated_at)` 테이블, `ALLOWED_DECOR` 화이트리스트(6슬롯 × none + 무료 2종), 주인 전용 `set_decor` → `decor_updated` 브로드캐스트, `welcome`·`getStatus`에 `decor` 포함. `/api/health` phase = `"phase-e"`
+- `src/decorations.js`: `DECOR_SLOTS` 메타 + 3D 소품 12종 생성/토글(`porch_lantern`, `path_flowers`, `pier_flag`, `cat_cushion`, `garden_sign`, `cottage_wreath`). 추가 PointLight 없음
+- `src/multiplayer.js`: `sendDecor(slot, item)`, `welcome.decor`·`decor_updated` → `onDecorChange`
+- HUD `🏡 꾸미기` 버튼(방문 중 숨김) → `#decor-modal`: 6슬롯 × [끄기/변형1/변형2], 변경 즉시 3D 반영. 오프라인은 localStorage 저장 후 재접속 시 서버 동기화. 방문자는 읽기 전용
+- 수익화 계획 초안: `docs/monetization-plan.md` (결제 게이트웨이·실결제 없음)
+
+## 16. 라이브 배포 & 검증 상태 (2026-12-30)
+
+- 배포: `CLOUDFLARE_API_TOKEN="$CLOUDFLARE_API_TOKEN" npx wrangler deploy` → https://little-island.ccrlcy.workers.dev
+- 검증 항목: `/api/health` phase `phase-e`, `/api/island/status?isle=` 응답에 `decor`, 정적 자산 SHA256 로컬=라이브 일치, `/privacy`·`/terms` 200
+- 라이브 WSS 통합 테스트: 주인 `set_decor` → `decor_updated` → status 반영 → 방문자 welcome에 decor 포함 → 방문자 `set_decor`는 `forbidden` → 잘못된 슬롯/아이템 무시 → `quick_chat`/`rate_limited`/`set_visibility` 회귀 정상
+- 라이브 Playwright(Chromium + SwiftShader) 캡처: `browser/little-island-d-live-farm.png`, `little-island-d-live-tea-or-reflect.png`, `little-island-d-live-row.png`, `little-island-e-live-decor.png`, `little-island-e-live-mobile.png` (보조: `little-island-d-live-tea.png`, `little-island-d-live-farm-panel.png`, `little-island-e-live-decor-3d.png`)
+- 콘솔 error / warning / shader error / pageerror / failed request = 0 (검증 컨텍스트 전부)
+- 한계: SwiftShader 소프트웨어 렌더만 검증(실기기 GPU·iOS/Android 실브라우저 미검증), 사운드는 합성 WebAudio, 결제·광고 미연동
+
+## 17. @myisle.club 런치 체크리스트 (예정 — 도메인 미구매·미연결)
+
+- [ ] **도메인 구매 승인**: `myisle.club` 구입(주용님 승인 후) → Cloudflare Registrar 또는 가비아
+- [ ] Cloudflare Workers Custom Domain에 `myisle.club`, `www.myisle.club` 연결 → `https://myisle.club` 200 확인
+- [ ] 기존 `little-island.ccrlcy.workers.dev` 유지(무료 플랜). 유료 플랜 전환 금지
+- [ ] `index.html` OG/Twitter 메타 `og:url`을 `https://myisle.club/`로 교체, favicon·OG 이미지 점검
+- [ ] `/privacy`·`/terms`·초대 링크 문구의 도메인 표기 확인(초대 링크는 `window.location` 기반이라 자동 반영)
+- [ ] 초대 링크 `https://myisle.club/?isle=<id>` 동작 확인(배 이동 컷신 포함)
+- [ ] 브랜드명 통일: `LITTLE ISLAND` ↔ `MyIsle Club` (인트로·타이틀·약관·OG)
+- [ ] 모바일 실기기(iOS Safari, Android Chrome)에서 360×640·390×844 HUD·모달·조이스틱 비겹침 확인
+- [ ] 접속 지표(Cloudflare Web Analytics 또는 Workers Analytics) 활성화 검토 — 무료 범위에서
+- [ ] 출시 전 스모크: `/api/health`, 방문자 초대 링크, 공개 범위 3모드, 신고/차단, 낚시·채집·농사·차·사색·뱃놀이, 꾸미기 슬롯 6종
+- [ ] `main` 브랜치 병합은 별도 승인 후에만 (현재까지 `little-island-prototype`만 사용)
+

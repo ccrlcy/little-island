@@ -3,6 +3,7 @@ import { createActivities } from "./activities.js";
 import { createAmbientAudio } from "./audio.js";
 import { EMOTE_ICONS, EMOTE_LIST, SHIRT_PALETTE, createAvatarRig } from "./avatar.js";
 import { FISH_CATALOG, ITEMS_BY_ID, RARITY_TIERS } from "./catalog.js";
+import { DECOR_SLOTS, createDecorSystem, sanitizeDecor } from "./decorations.js";
 import { createFishingSystem } from "./fishing.js";
 import { createMultiplayerClient } from "./multiplayer.js";
 import {
@@ -80,6 +81,16 @@ const {
   petCat,
   updateWorldProps
 } = buildIslandWorld(scene);
+const decorSystem = createDecorSystem({ scene });
+const decorModal = document.querySelector("#decor-modal");
+const decorListEl = document.querySelector("#decor-list");
+const decorNoteEl = document.querySelector("#decor-note");
+const decorCloseBtn = document.querySelector("#decor-close-btn");
+const decorBtn = document.querySelector("#decor-btn");
+const DECOR_LOCAL_PREFIX = "little_island_decor_";
+let currentDecor = {};
+const decorMeshCount = decorSystem.getCount();
+
 // Cozy 3D Avatar (feet soles aligned precisely to local y = 0)
 const savedProfile = store.getState().player;
 const localRig = createAvatarRig({
@@ -819,6 +830,9 @@ function syncIslandHud() {
       ? `방문 중인 섬: ${activeIslandId} (내 섬: ${myIsland.islandId})`
       : `내 섬 ID: ${myIsland.islandId}`;
   }
+  if (decorBtn) {
+    decorBtn.classList.toggle("hidden", isVisitingFriend);
+  }
   if (visOptionsEl) {
     visOptionsEl.style.display = isVisitingFriend ? "none" : "flex";
   }
@@ -891,6 +905,113 @@ copyInviteBtn?.addEventListener("click", async () => {
     showMessage(`초대 링크: ${link}`, 4000);
   }
 });
+
+const decorSummaryEl = document.querySelector("#decor-summary");
+
+function decorLocalKey() {
+  return `${DECOR_LOCAL_PREFIX}${activeIslandId}`;
+}
+
+function loadLocalDecor() {
+  try {
+    const raw = window.localStorage.getItem(decorLocalKey());
+    return raw ? sanitizeDecor(JSON.parse(raw)) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveLocalDecor(decor) {
+  try {
+    window.localStorage.setItem(decorLocalKey(), JSON.stringify(sanitizeDecor(decor)));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function applyDecorState(rawDecor, { persist = true } = {}) {
+  currentDecor = decorSystem.apply(rawDecor);
+  if (persist) saveLocalDecor(currentDecor);
+  renderDecorModal();
+}
+
+function renderDecorModal() {
+  if (!decorListEl) return;
+  const visiting = isVisitingFriend;
+  decorNoteEl?.classList.toggle("hidden", !visiting);
+  const activeCount = Object.keys(currentDecor).length;
+  if (decorSummaryEl) {
+    decorSummaryEl.textContent = `고정 슬롯 6곳 · 무료 소품 · 결제 없음 · ${activeCount}/6 켜짐`;
+  }
+  decorListEl.innerHTML = "";
+  for (const slot of DECOR_SLOTS) {
+    const row = document.createElement("div");
+    row.className = "decor-row";
+    row.dataset.slot = slot.id;
+
+    const head = document.createElement("div");
+    head.className = "decor-row-head";
+    const icon = document.createElement("span");
+    icon.className = "decor-row-icon";
+    icon.textContent = slot.icon;
+    const name = document.createElement("span");
+    name.textContent = slot.name;
+    head.append(icon, name);
+
+    const opts = document.createElement("div");
+    opts.className = "decor-options";
+    const active = currentDecor[slot.id] || "none";
+    const options = [{ id: "none", label: "끄기" }, ...slot.options];
+    for (const opt of options) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "decor-opt" + (opt.id === active ? " active" : "");
+      b.dataset.slot = slot.id;
+      b.dataset.item = opt.id;
+      b.textContent = opt.label;
+      b.disabled = visiting;
+      b.addEventListener("click", () => chooseDecor(slot.id, opt.id));
+      opts.appendChild(b);
+    }
+    row.append(head, opts);
+    decorListEl.appendChild(row);
+  }
+}
+
+function chooseDecor(slot, item) {
+  if (isVisitingFriend) return;
+  const sent = multiplayer.sendDecor(slot, item);
+  if (!sent) {
+    const next = { ...currentDecor };
+    if (item === "none") delete next[slot];
+    else next[slot] = item;
+    applyDecorState(next);
+    showMessage("🏡 꾸미기를 바꿨어요!", 1800);
+  }
+}
+
+function toggleDecorModal(forceOpen) {
+  if (!gameEntered) return;
+  const shouldOpen =
+    forceOpen !== undefined ? forceOpen : !decorModal.classList.contains("open");
+  if (shouldOpen) {
+    codexModal.classList.remove("open");
+    bagModal.classList.remove("open");
+    onlineModal.classList.remove("open");
+    visibilityModal?.classList.remove("open");
+    renderDecorModal();
+    decorModal.classList.add("open");
+  } else {
+    decorModal.classList.remove("open");
+  }
+}
+
+decorBtn?.addEventListener("click", () => toggleDecorModal());
+decorCloseBtn?.addEventListener("click", () => toggleDecorModal(false));
+decorModal?.addEventListener("click", (e) => {
+  if (e.target === decorModal) toggleDecorModal(false);
+});
+applyDecorState(isVisitingFriend ? {} : loadLocalDecor(), { persist: false });
 
 const multiplayer = createMultiplayerClient({
   scene,
@@ -1004,6 +1125,28 @@ const multiplayer = createMultiplayerClient({
     } else if (msg.type === "error" && msg.code === "forbidden") {
       showMessage("🔒 Only the island owner can change this setting.", 2200);
     }
+  },
+  onDecorChange: (decor, meta) => {
+    if (meta?.fromWelcome) {
+      const serverDecor = sanitizeDecor(decor || {});
+      if (!isVisitingFriend) {
+        const localDecor = loadLocalDecor();
+        if (Object.keys(serverDecor).length > 0) {
+          applyDecorState(serverDecor);
+        } else {
+          applyDecorState(localDecor, { persist: false });
+          if (meta.isOwner && Object.keys(localDecor).length > 0) {
+            for (const [slot, item] of Object.entries(localDecor)) {
+              multiplayer.sendDecor(slot, item);
+            }
+          }
+        }
+      } else {
+        applyDecorState(serverDecor, { persist: false });
+      }
+    } else {
+      applyDecorState(decor || {}, { persist: !isVisitingFriend });
+    }
   }
 });
 
@@ -1015,6 +1158,8 @@ function returnToMyIsland() {
   activeIslandId = myIsland.islandId;
   isVisitingFriend = false;
   activities.forceExit();
+  toggleDecorModal(false);
+  applyDecorState(loadLocalDecor(), { persist: false });
 
   const cleanUrl = new URL(window.location.href);
   cleanUrl.searchParams.delete("isle");
@@ -1068,6 +1213,7 @@ function isModalOpen() {
     bagModal.classList.contains("open") ||
     onlineModal.classList.contains("open") ||
     safetyModal.classList.contains("open") ||
+    Boolean(decorModal?.classList.contains("open")) ||
     Boolean(visibilityModal?.classList.contains("open")) ||
     Boolean(islandClosedCard?.classList.contains("open")) ||
     activities.isFarmOpen()
@@ -1134,7 +1280,7 @@ window.addEventListener("keydown", (e) => {
     activeEl === safetyReasonInput ||
     activeEl === nicknameInput ||
     ((activeEl?.tagName === "INPUT" || activeEl?.tagName === "TEXTAREA") &&
-      Boolean(activeEl.closest("#reflect-bar, #farm-panel, #intro")));
+      Boolean(activeEl.closest("#reflect-bar, #farm-panel, #decor-modal, #intro")));
 
   if (!isTextInputFocused && ["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
     e.preventDefault();
@@ -1158,6 +1304,10 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "Escape") {
     if (activities.isFarmOpen()) {
       activities.closeFarm();
+      return;
+    }
+    if (decorModal?.classList.contains("open")) {
+      toggleDecorModal(false);
       return;
     }
     if (visibilityModal?.classList.contains("open")) {
@@ -1410,6 +1560,7 @@ function update(dt, time) {
     });
     multiplayer.update(dt, time);
     updateWorldProps(dt, time, avatar.position);
+    decorSystem.update(dt, time);
     return;
   }
 
@@ -1426,6 +1577,7 @@ function update(dt, time) {
     activities.update(dt, time);
     multiplayer.update(dt, time);
     updateWorldProps(dt, time, avatar.position);
+    decorSystem.update(dt, time);
     actionCooldown = Math.max(0, actionCooldown - dt);
     const fm = activities.getFocusMode();
     if (fm === "tea") {
@@ -1517,6 +1669,7 @@ function update(dt, time) {
   multiplayer.update(dt, time);
   updateWorldProps(dt, time, avatar.position);
   activities.update(dt, time);
+  decorSystem.update(dt, time);
 
   actionCooldown = Math.max(0, actionCooldown - dt);
   activePrompt = fishing.isActive() ? null : nearestSpot();
@@ -1575,6 +1728,8 @@ window.__littleIsland = {
   camera: () => camera.position.toArray().map((n) => Number(n.toFixed(2))),
   focusMode: () => activities.getFocusMode(),
   farm: () => activities.getFarmState().plots,
+  decor: () => decorSystem.getActive(),
+  decorMeshCount,
   isVisiting: () => isVisitingFriend
 };
 

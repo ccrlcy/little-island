@@ -1396,7 +1396,7 @@
       .status { font-size: 9.5px; padding: 6px 7px; }
       #online-btn { font-size: 9.5px; padding: 6px 7px; }
       #sound-btn { font-size: 10px; padding: 5px 6.5px; }
-      #fish-count, .hud-btn, #visibility-btn, #home-island-btn { font-size: 9.5px; padding: 5px 8px; }
+      #fish-count, .hud-btn, #visibility-btn, #home-island-btn, #decor-btn { font-size: 9.5px; padding: 5px 8px; }
       .hud-row { flex-wrap: nowrap; gap: 4px; }
       .brand strong { font-size: 11px; letter-spacing: .14em; }
       .brand span { font-size: 9px; }
@@ -1632,10 +1632,79 @@
       pointer-events: none !important;
     }
 
+    /* ================= Phase E: Free Fixed-Slot Decor ================= */
+    #decor-btn {
+      pointer-events: auto;
+      padding: 5px 10px;
+      border: 1px solid #ffffffc4;
+      border-radius: 999px;
+      background: #fff7efe6;
+      backdrop-filter: blur(10px);
+      color: #5b4630;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .03em;
+      cursor: pointer;
+      white-space: nowrap;
+      touch-action: manipulation;
+    }
+    #decor-btn.hidden { display: none; }
+    .decor-note {
+      margin: 10px 16px 0;
+      padding: 9px 11px;
+      border-radius: 12px;
+      background: #f6efe4;
+      color: #6d573c;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .decor-note.hidden { display: none; }
+    .decor-list {
+      padding: 12px 14px 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      touch-action: pan-y;
+    }
+    .decor-row {
+      padding: 10px 11px;
+      border-radius: 15px;
+      border: 1px solid #e3ece8;
+      background: #ffffff;
+    }
+    .decor-row-head {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 850;
+    }
+    .decor-row-icon { font-size: 15px; }
+    .decor-options { margin-top: 8px; display: flex; gap: 6px; }
+    .decor-opt {
+      flex: 1;
+      padding: 7px 6px;
+      border-radius: 999px;
+      border: 1.5px solid #dce9e5;
+      background: #fbfefd;
+      color: #3d5f5c;
+      font-size: 10.5px;
+      font-weight: 800;
+      cursor: pointer;
+      touch-action: manipulation;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .decor-opt.active { border-color: #2d7770; background: #e6f5f0; color: #1d5c55; }
+    .decor-opt:disabled { opacity: .45; cursor: default; }
+
     @media (max-width: 540px) {
       #tea-panel { bottom: max(24px, calc(env(safe-area-inset-bottom) + 16px)); }
       #row-bar { bottom: max(24px, calc(env(safe-area-inset-bottom) + 16px)); }
       .farm-plot-label { font-size: 9.5px; }
+      .decor-opt { font-size: 10px; padding: 7px 4px; }
     }
   </style>
   <script type="importmap">
@@ -1663,6 +1732,7 @@
         <div class="hud-row">
           <button id="visibility-btn" class="vis-invite" type="button" title="Island privacy &amp; invite">💌 친구 초대</button>
           <button id="home-island-btn" type="button">⛵ 내 섬으로</button>
+          <button id="decor-btn" type="button" title="내 섬 꾸미기 (무료)">🏡 꾸미기</button>
         </div>
       </div>
     </div>
@@ -1929,6 +1999,21 @@
   <div id="row-bar" role="status" aria-live="polite">
     <span class="row-label">🚣 섬 둘레 뱃놀이 중</span>
     <button id="row-stop-btn" type="button">STOP · E</button>
+  </div>
+
+  <!-- Phase E: Free Fixed-Slot Decor Modal -->
+  <div id="decor-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="decor-heading">
+    <div class="modal-dialog" style="width: min(430px, 100%);">
+      <div class="modal-header">
+        <div>
+          <h2 id="decor-heading">🏡 내 섬 꾸미기</h2>
+          <div class="modal-summary" id="decor-summary">고정 슬롯 6곳 · 무료 소품 · 결제 없음</div>
+        </div>
+        <button id="decor-close-btn" class="modal-close" type="button" aria-label="Close Decor">✕</button>
+      </div>
+      <div id="decor-note" class="decor-note hidden">친구 섬에서는 섬 주인만 꾸밀 수 있어요.</div>
+      <div id="decor-list" class="decor-list"></div>
+    </div>
   </div>
 
   <div id="intro">

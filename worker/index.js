@@ -18,7 +18,7 @@ export default {
       return Response.json({
         ok: true,
         service: "little-island-worker",
-        phase: "phase-b"
+        phase: "phase-e"
       });
     }
 

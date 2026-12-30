@@ -19,6 +19,16 @@ const ALLOWED_EMOTES = new Set(["wave", "fish", "shell", "heart", "coffee"]);
 const ALLOWED_QUICK_PHRASES = new Set(["hi", "tea", "fish", "island", "chill", "bye"]);
 const ALLOWED_VISIBILITY = new Set(["solo", "invite", "public"]);
 
+// Phase E: free fixed-slot decorations (6 cozy slots, 2 free variants each + "none" = off)
+const ALLOWED_DECOR = {
+  porch_lantern: new Set(["none", "amber", "seafoam"]),
+  path_flowers: new Set(["none", "tulip", "daisy"]),
+  pier_flag: new Set(["none", "coral", "mint"]),
+  cat_cushion: new Set(["none", "sun", "knit"]),
+  garden_sign: new Set(["none", "wood", "blossom"]),
+  cottage_wreath: new Set(["none", "spring", "berry"])
+};
+
 const PROFANITY_PATTERNS = [
   /\b(fuck|shit|bitch|asshole|bastard|dick|cunt|slut|whore)\b/gi,
   /(시발|씨발|ㅅㅂ|ㅆㅂ|병신|ㅂㅅ|개새끼|새끼|존나|ㅈㄴ|미친놈|미친년|꺼져|닥쳐|느금마)/g
@@ -94,7 +104,32 @@ export class IslandRoom extends DurableObject {
           updated_at INTEGER NOT NULL
         )
       `);
+      this.ctx.storage.sql.exec(`
+        CREATE TABLE IF NOT EXISTS decor_state (
+          slot_id TEXT PRIMARY KEY,
+          item_id TEXT NOT NULL,
+          updated_at INTEGER NOT NULL
+        )
+      `);
     });
+  }
+
+  getDecor() {
+    const decor = {};
+    try {
+      const rows = this.ctx.storage.sql
+        .exec("SELECT slot_id, item_id FROM decor_state")
+        .toArray();
+      for (const row of rows) {
+        const allowed = ALLOWED_DECOR[row.slot_id];
+        if (allowed && allowed.has(row.item_id) && row.item_id !== "none") {
+          decor[row.slot_id] = row.item_id;
+        }
+      }
+    } catch {
+      // If the table is not ready yet, present an undecorated island
+    }
+    return decor;
   }
 
   getOrInitMeta(island = "main") {
@@ -193,6 +228,7 @@ export class IslandRoom extends DurableObject {
       onlineCount: players.length,
       maxPlayers: MAX_ROOM_PLAYERS,
       visibility: meta.visibility,
+      decor: this.getDecor(),
       players
     };
   }
@@ -289,6 +325,7 @@ export class IslandRoom extends DurableObject {
         island,
         visibility: meta.visibility,
         isOwner,
+        decor: this.getDecor(),
         players: others,
         recentChats: this.recentChats
       })
@@ -543,6 +580,43 @@ export class IslandRoom extends DurableObject {
           "The island owner switched to Solo mode."
         );
       }
+      return;
+    }
+
+    if (msg.type === "set_decor") {
+      if (!current.isOwner) {
+        ws.send(
+          JSON.stringify({
+            type: "error",
+            code: "forbidden",
+            message: "Only the island owner can decorate this island."
+          })
+        );
+        return;
+      }
+      const slot = typeof msg.slot === "string" ? msg.slot.trim() : "";
+      const item = typeof msg.item === "string" ? msg.item.trim().toLowerCase() : "";
+      const allowed = ALLOWED_DECOR[slot];
+      if (!allowed || !allowed.has(item)) return;
+
+      const now = Date.now();
+      if (item === "none") {
+        this.ctx.storage.sql.exec("DELETE FROM decor_state WHERE slot_id = ?", slot);
+      } else {
+        this.ctx.storage.sql.exec(
+          "INSERT INTO decor_state (slot_id, item_id, updated_at) VALUES (?, ?, ?) ON CONFLICT(slot_id) DO UPDATE SET item_id = excluded.item_id, updated_at = excluded.updated_at",
+          slot,
+          item,
+          now
+        );
+      }
+      const decor = this.getDecor();
+      this.broadcast({
+        type: "decor_updated",
+        island: current.island || "main",
+        decor
+      });
+      return;
     }
   }
 

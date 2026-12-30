@@ -1,40 +1,82 @@
-# LITTLE ISLAND — Prototype 01
+# LITTLE ISLAND (MyIsle Club)
 
-A browser-first, mobile-friendly 3D social-world prototype.
+A browser-first, mobile-friendly cozy 3D social island — **live at https://little-island.ccrlcy.workers.dev**
 
-## Current build
-- Three.js WebGL scene
-- Small island with water, sand, grass, trees, flowers, cottage, rocks and pier
-- Third-person avatar
-- Keyboard movement (WASD / arrow keys)
-- Drag-to-orbit camera
-- Mobile virtual joystick and touch-drag camera
-- Responsive intro and HUD
+Four private little islands to belong to, five slow-living activities, and a handful of free decorations to make it yours.
 
-## Run
-This is a static ES-module project. Serve the `little-island` folder over HTTP (not `file://`), for example:
+## Live
 
-```bash
-python -m http.server 8080
-```
+- Production URL: **https://little-island.ccrlcy.workers.dev** (Cloudflare Workers Free + SQLite-backed Durable Object `IslandRoom`)
+- Branch: `little-island-prototype` (never merged to `main`)
+- Health: `GET /api/health` → `{ ok, service, phase: "phase-e" }`
+- Island status: `GET /api/island/status?isle=<isleId>` → `{ island, onlineCount, maxPlayers, visibility, decor, players }`
+- Privacy / Terms: `/privacy`, `/terms` (`/privacy.html`, `/terms.html` redirect via Workers Assets)
+- Planned domain (not purchased / not connected yet): `@myisle.club`
 
-Then open `http://localhost:8080` from a desktop or mobile device on the same network.
+## Features (Phase A → E)
 
-Three.js is loaded from jsDelivr via an import map. No backend, account system, multiplayer, persistence, monetization, or production asset pipeline is included yet.
+### Island & avatar (Phase A)
+- Three.js WebGL island: shader ocean with sun sparkles, shoreline foam, sky dome, procedural sand/grass/wood textures
+- 2.5-head-ratio cozy avatar (straw hat, scarf, backpack, blinking), 3rd-person orbit camera
+- Keyboard (WASD/arrows), mobile virtual joystick + touch-drag look
+- Palm & broadleaf trees, plank cottage with windows/porch/bench, rope-wrapped fishing pier with warm lantern, hillside lighthouse
+- Circling seagulls, meadow butterflies, island cat, fluffy clouds
+- Web Audio ambient waves & breeze toggle (`#sound-btn`)
 
-## Next milestones
-1. Improve terrain and avatar animations; add collision and interaction zones.
-2. Add fishing and collectible loop.
-3. Add guest identity and persistence.
-4. Add real-time multiplayer after the core loop is validated.
+### Core loop (Stage 2–3)
+- **🎣 Fishing** at the pier: wait → bite → reel timing mini-game, 8 fish species / 4 rarity tiers, codex (`C` / `📖 CODEX`)
+- **🌼 Foraging**: 4 respawning keepsakes (blossom, seashell, lavender, pine mushroom) around the island
+- **🎒 Bag & codex** (`I` / `BAG`): local save (localStorage), restore on revisit, reset save
+- **🐱 Island cat**: proximity greeting + pet interaction (`PET · E`)
 
-## Status
-Stage 1 (stabilization), Stage 2 (fishing + codex), Stage 3 (foraging, bag, local save) implemented. Controls: WASD move, drag look, Space jump, E interact, I bag, C codex, Q wave. See PROJECT_HANDOFF.md.
+### Social & personal islands (Phase B)
+- **Per-person islands** (`?isle=<id>`): direct visit = your own island; invite link = boat travel to a friend's island
+- **3-mode visibility**: 🔒 Solo / 💌 Invite / 🌐 Public — owner-only change via `ownerToken` (`set_visibility`, `POST /api/island/visibility`), non-owners kicked in Solo mode
+- **Boat travel cutscene** (5.8s, skippable) with `body.traveling` hiding the HUD hint
+- Real-time multiplayer (WebSocket Hibernation API): avatars, positions, chat, emotes, quick chats, report/block safety tools
 
-## Multiplayer Dev (Phase 4-1)
-Run with Cloudflare Workers + Durable Objects locally:
+### Cozy chat & trust (Phase C)
+- **Quick-chat chips** with EN / KO / JA auto-translation (`#chat-lang-btn`, server `rate_limited` 1s cooldown)
+- Collapsible chat drawer; `body.chat-open .hint` hidden on mobile
+- `/privacy` and `/terms` static pages (KO/EN/JA, linked from the visibility modal)
+
+### 4 new cozy activities — Phase D (5-activity loop complete)
+| Activity | Spot | Interaction |
+|---|---|---|
+| 🍵 **차 마시기 (Tea)** | Cottage tea bench (`TEA · E`) | Avatar sits facing the tea tray, gentle rising steam, minimal timer card with **5분 / 10분 / 일어나기 · Stand up** and warm ambient message |
+| 🌅 **사색 (Reflection)** | Lighthouse-view bench overlooking the sea (`REST · E`) | `body.contemplating` gently hides the HUD, camera eases out to an ocean/sky vista, frosted bar with a one-line reflection note (saved to `localStorage`) + **Exit** |
+| 🌱 **농사 (Farming)** | 3×2 wooden garden bed by the cottage path (`FARM · E`) | Compact 6-plot panel: pick 🍓 딸기 / 🌿 허브 / 🌻 해바라기 seed → plant → **30s growth** (visible 3D sprout → mature plant) → harvest → crop added to BAG (`localStorage` persisted, new 🌱 CROPS tab) |
+| 🚣 **뱃놀이 (Rowing)** | Docked rowboat beside the pier (`ROW · E`) | Avatar hops in and the rowboat gently cruises the island perimeter (~33s / full lap, animated oars), clean **STOP · E** bar returns safely to the pier (auto-returns after one lap) |
+
+### Free fixed-slot decorations — Phase E
+- Owner-only **🏡 꾸미기** button → `#decor-modal` with **6 fixed cozy slots**, each with 2 free variants or off (no real payment):
+  `porch_lantern` (호박/바다빛 등불) · `path_flowers` (튤립/데이지) · `pier_flag` (산호/민트 깃발) · `cat_cushion` (햇살/니트 방석) · `garden_sign` (나무/꽃 팻말) · `cottage_wreath` (봄/열매 화환)
+- Synced per island in the `IslandRoom` Durable Object SQLite (`decor_state` table): `set_decor` WS message (owner `ownerToken` only) → broadcasts `decor_updated` to everyone on the island; included in `welcome` and `/api/island/status?isle=...`
+- Changes appear live in 3D for the owner and visitors; offline/solo edits are stored in `localStorage` and pushed when the owner reconnects
+- `THREE.PointLight` count stays at **2** (all new decorations/steam use emissive/basic materials)
+
+## Controls
+
+- **Desktop**: `WASD` / arrows move · drag to look · `Space` jump · `E` interact · `Q` wave · `I`/`B` bag · `C` codex · `Esc` cancel/exit
+- **Mobile**: left joystick walk · drag screen to look · on-screen interact button + Wave/Jump
+
+## Run locally
+
 ```bash
 npm install
-npm run dev
+npm run dev        # wrangler dev on http://localhost:8787 (Workers + Durable Objects)
 ```
-Then open `http://localhost:8787` (or `?offline=1` for solo mode). Static `python3 -m http.server 8080` also works in solo mode.
+Solo-only static preview: `python3 -m http.server 8080` then open `http://localhost:8080` (or append `?offline=1`).
+Three.js is loaded from jsDelivr via an import map, so an internet connection is required.
+
+## Deploy
+
+```bash
+CLOUDFLARE_API_TOKEN="$CLOUDFLARE_API_TOKEN" npx wrangler deploy
+```
+Deploys only to the existing Cloudflare Workers **Free** worker `little-island` (`https://little-island.ccrlcy.workers.dev`). Never merges to `main`, never purchases a domain, never activates payments.
+
+## Project docs
+
+- `PROJECT_HANDOFF.md` — full planning / dev handoff, road map and `@myisle.club` launch checklist
+- `docs/monetization-plan.md` — hybrid monetization plan (free fixed-slot decor now; optional paid skins/seasonal packs later — **no payment gateway enabled**)
