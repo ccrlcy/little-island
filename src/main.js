@@ -1,270 +1,479 @@
 import * as THREE from "three";
+import {
+  ISLAND_CONFIG,
+  buildIslandWorld,
+  constrainToWalkableArea,
+  getGroundHeight,
+  getIslandTerrainHeight
+} from "./world.js";
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color("#a9d9dc");
-scene.fog = new THREE.Fog("#a9d9dc", 55, 125);
+scene.fog = new THREE.Fog("#a9d9dc", 58, 132);
 
-const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 220);
+const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.1, 240);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
-renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.8));
+renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = 1.1;
 document.body.prepend(renderer.domElement);
 
-scene.add(new THREE.HemisphereLight("#e9ffff", "#557b62", 2.0));
-const sun = new THREE.DirectionalLight("#fff1d2", 2.5);
+// Warm daylight & soft sky fill
+scene.add(new THREE.HemisphereLight("#ecffff", "#587e64", 2.05));
+const sun = new THREE.DirectionalLight("#fff2d6", 2.45);
 sun.position.set(-28, 42, 18);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
-sun.shadow.camera.left = -42; sun.shadow.camera.right = 42;
-sun.shadow.camera.top = 42; sun.shadow.camera.bottom = -42;
+sun.shadow.camera.left = -42;
+sun.shadow.camera.right = 42;
+sun.shadow.camera.top = 42;
+sun.shadow.camera.bottom = -42;
+sun.shadow.bias = -0.0005;
 scene.add(sun);
 
-const mat = (color, roughness = 1) => new THREE.MeshStandardMaterial({ color, roughness });
-const waterMat = new THREE.MeshStandardMaterial({ color: "#5cb9c3", roughness: .32, metalness: .08 });
-const water = new THREE.Mesh(new THREE.CircleGeometry(100, 96), waterMat);
-water.rotation.x = -Math.PI / 2; water.position.y = -1.0; water.receiveShadow = true; scene.add(water);
+const { water, clouds, solidCircles, interactionSpots, spotRings } = buildIslandWorld(scene);
 
-const sandMat = mat("#e8d4a6");
-const grassMat = mat("#82ad78");
-const island = new THREE.Group(); scene.add(island);
-const solidCircles = [];
-const sand = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), sandMat);
-sand.scale.set(27, 2.5, 22); sand.position.y = -.15; sand.receiveShadow = true; island.add(sand);
-const grass = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), grassMat);
-grass.scale.set(24.4, 2.3, 19.5); grass.position.set(0, .28, 0); grass.receiveShadow = true; island.add(grass);
+// Cozy 3D Avatar (feet soles aligned precisely to local y = 0)
+const mat = (color, roughness = 0.9) => new THREE.MeshStandardMaterial({ color, roughness });
+const avatar = new THREE.Group();
+const visualRoot = new THREE.Group();
+avatar.add(visualRoot);
 
-const pathMat = mat("#d6c49a");
-const path = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.8, .12, 24), pathMat);
-path.scale.set(1, 1, 3.7); path.position.set(3, 1.45, 1); path.rotation.y = -.5; island.add(path);
+const spawnX = 0;
+const spawnZ = 1.5;
+avatar.position.set(spawnX, getGroundHeight(spawnX, spawnZ), spawnZ);
+scene.add(avatar);
 
-function box(parent, size, position, material, cast = true) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
-  mesh.position.set(...position); mesh.castShadow = cast; mesh.receiveShadow = true; parent.add(mesh); return mesh;
-}
-function tree(x, z, scale = 1) {
-  solidCircles.push({ x, z, r: 1.05 * scale });
-  const g = new THREE.Group(); g.position.set(x, .72, z); g.scale.setScalar(scale); scene.add(g);
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.22, .34, 2.1, 7), mat("#8c6547"));
-  trunk.position.y = 1; trunk.castShadow = true; g.add(trunk);
-  const colors = ["#477e61", "#5b9369", "#6da476"];
-  for (let i = 0; i < 3; i++) {
-    const crown = new THREE.Mesh(new THREE.ConeGeometry(1.55 - i * .2, 2.35, 7), mat(colors[i]));
-    crown.position.y = 2.15 + i * .85; crown.rotation.y = i * .65; crown.castShadow = true; g.add(crown);
-  }
-}
-[
-  [-15,-8,1.15],[-12,-13,.9],[-18,-2,.9],[-9,-15,1.05],[-19,8,1.1],[-14,13,.85],
-  [12,-13,1.05],[17,-8,.95],[19,3,1.1],[14,12,.9],[8,15,1.0],[-5,15,.85]
-].forEach(([x,z,s]) => tree(x,z,s));
+const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.52, 6, 12), mat("#e9f1d5"));
+torso.position.y = 1.03;
+torso.castShadow = true;
+torso.receiveShadow = true;
+visualRoot.add(torso);
 
-const cottage = new THREE.Group(); cottage.position.set(-5, .72, -3); scene.add(cottage);
-solidCircles.push({ x: -5, z: -3, r: 3.15 });
-box(cottage, [5.2,3.4,4.2], [0,1.7,0], mat("#f2e6c9"));
-const roof = new THREE.Mesh(new THREE.ConeGeometry(4.1, 2.5, 4), mat("#c77958"));
-roof.position.y = 4.55; roof.rotation.y = Math.PI / 4; roof.castShadow = true; cottage.add(roof);
-box(cottage,[1.1,2.1,.16],[0,1.05,2.14],mat("#7b5948"));
-box(cottage,[.85,.9,.12],[-1.45,2.1,2.16],mat("#9cced0"));
-box(cottage,[.85,.9,.12],[1.45,2.1,2.16],mat("#9cced0"));
+const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.2, 10), mat("#f0be93"));
+neck.position.y = 1.48;
+visualRoot.add(neck);
 
-const pier = new THREE.Group(); pier.position.set(5, .72, 12); scene.add(pier);
-for(let i=0;i<8;i++) box(pier,[4.4,.22,1.15],[0,0,i*1.25],mat(i%2?"#b78b61":"#c79b6d"));
-for(let x of [-1.8,1.8]) for(let z of [0,8.6]) {
-  const post = new THREE.Mesh(new THREE.CylinderGeometry(.14,.14,1.8,8),mat("#8c674b"));
-  post.position.set(x,-.65,z); post.castShadow=true; pier.add(post);
-}
-for(let i=0;i<5;i++) {
-  const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(.8 + Math.random()*.6,0),mat("#8fa9a0"));
-  rock.position.set(-22+Math.random()*5, .65, -3+Math.random()*16); rock.scale.y=.65; rock.castShadow=true; scene.add(rock);
-}
-for(let i=0;i<9;i++) {
-  const cloud = new THREE.Group(); cloud.position.set(-38+i*10, 18+(i%3)*4, -35-(i%2)*18); scene.add(cloud);
-  for(let j=0;j<4;j++) {
-    const puff = new THREE.Mesh(new THREE.SphereGeometry(2.2+j%2*.7,10,8),mat("#f4ffff"));
-    puff.position.set(j*2.2,Math.sin(j)*.5,0); puff.scale.y=.65; cloud.add(puff);
-  }
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.44, 18, 14), mat("#f4c49a"));
+head.position.y = 1.86;
+head.castShadow = true;
+visualRoot.add(head);
+
+const hair = new THREE.Mesh(
+  new THREE.SphereGeometry(0.46, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
+  mat("#59483d")
+);
+hair.position.set(0, 1.9, -0.03);
+hair.rotation.x = -0.12;
+hair.castShadow = true;
+visualRoot.add(hair);
+
+const face = new THREE.Group();
+face.position.set(0, 1.84, 0.4);
+visualRoot.add(face);
+for (const side of [-1, 1]) {
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), mat("#42332d", 0.5));
+  eye.position.set(side * 0.15, 0.02, 0.02);
+  face.add(eye);
+
+  const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), mat("#f2a494", 0.85));
+  cheek.position.set(side * 0.23, -0.07, -0.01);
+  cheek.scale.z = 0.4;
+  face.add(cheek);
 }
 
-const avatar = new THREE.Group(); avatar.position.y = .72; scene.add(avatar);
-const body = new THREE.Mesh(new THREE.CapsuleGeometry(.48,.85,4,8),mat("#e8a878"));
-body.position.y=1.05; body.castShadow=true; avatar.add(body);
-const head = new THREE.Mesh(new THREE.SphereGeometry(.48,16,12),mat("#f4c49a"));
-head.position.y=2.0; head.castShadow=true; avatar.add(head);
-const hair = new THREE.Mesh(new THREE.SphereGeometry(.49,12,8,0,Math.PI*2,0,Math.PI*.55),mat("#59483d"));
-hair.position.set(0,2.15,-.04); avatar.add(hair);
-const face = new THREE.Group(); face.position.set(0,1.98,.43); avatar.add(face);
-for (const x of [-.16,.16]) {
-  const eye = new THREE.Mesh(new THREE.SphereGeometry(.045,8,8),mat("#493a34"));
-  eye.position.set(x,0,.025); face.add(eye);
-}
-const shirt = new THREE.Mesh(new THREE.CapsuleGeometry(.51,.55,4,8),mat("#e9f1d5"));
-shirt.position.y=.95; shirt.castShadow=true; avatar.add(shirt);
 const limbs = [];
 for (const side of [-1, 1]) {
-  const leg = new THREE.Group(); leg.position.set(side * .23, .58, 0); avatar.add(leg);
-  const legMesh = new THREE.Mesh(new THREE.CapsuleGeometry(.14, .48, 3, 7), mat("#668d83"));
-  legMesh.position.y = -.24; legMesh.castShadow = true; leg.add(legMesh);
-  const arm = new THREE.Group(); arm.position.set(side * .48, 1.28, 0); avatar.add(arm);
-  const armMesh = new THREE.Mesh(new THREE.CapsuleGeometry(.12, .42, 3, 7), mat("#e8a878"));
-  armMesh.position.y = -.22; armMesh.castShadow = true; arm.add(armMesh);
+  const leg = new THREE.Group();
+  leg.position.set(side * 0.2, 0.62, 0);
+  visualRoot.add(leg);
+
+  const legMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.36, 4, 8), mat("#5f877e"));
+  legMesh.position.y = -0.31;
+  legMesh.castShadow = true;
+  leg.add(legMesh);
+
+  const arm = new THREE.Group();
+  arm.position.set(side * 0.48, 1.34, 0);
+  visualRoot.add(arm);
+
+  const armMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.36, 4, 8), mat("#f0be93"));
+  armMesh.position.y = -0.23;
+  armMesh.castShadow = true;
+  arm.add(armMesh);
+
   limbs.push({ leg, arm, side });
 }
 
-const flowers = ["#f2b7b0","#f3d77c","#d9c4ef"];
-for(let i=0;i<28;i++){
-  const x=(Math.random()-.5)*38, z=(Math.random()-.5)*30;
-  if(Math.abs(x)>21 || Math.abs(z)>16 || (x<-2&&x>-9&&z>-6&&z<1)) continue;
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(.025,.025,.35,5),mat("#5d8c60"));
-  stem.position.set(x,1.05,z); scene.add(stem);
-  const bloom = new THREE.Mesh(new THREE.SphereGeometry(.13,7,6),mat(flowers[i%3]));
-  bloom.position.set(x,1.26,z); scene.add(bloom);
-}
+// Initialize camera smoothly behind the avatar
+let yaw = 0;
+let pitch = 0.3;
+let camDistance = 8.0;
+camera.position.set(
+  avatar.position.x - Math.sin(yaw) * camDistance,
+  avatar.position.y + 2.2 + Math.sin(pitch) * camDistance,
+  avatar.position.z - Math.cos(yaw) * camDistance
+);
+camera.lookAt(avatar.position.x, avatar.position.y + 1.2, avatar.position.z);
 
+// Input & state
 const keys = new Set();
-let yaw = 0, pitch = .32, camDistance = 8.2;
-let moveX = 0, moveY = 0, dragging = false, lastX = 0, lastY = 0;
-let velocityY = 0, onGround = true, waveTime = 0;
-let fishCount = 0, activePrompt = null, actionCooldown = 0;
-const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
-const isCoarse = matchMedia("(pointer: coarse)").matches;
+let gameEntered = false;
+let moveX = 0;
+let moveY = 0;
+let lookPointerId = null;
+let lastX = 0;
+let lastY = 0;
+let stickPointerId = null;
+let velocityY = 0;
+let onGround = true;
+let waveTime = 0;
+let fishCount = 0;
+let activePrompt = null;
+let actionCooldown = 0;
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const touchMedia = window.matchMedia("(pointer: coarse), (hover: none), (max-width: 820px)");
 const stickBase = document.querySelector("#stick-base");
 const stick = document.querySelector("#stick");
-
-function showMessage(text) {
-  const el=document.querySelector("#message"); el.textContent=text; el.classList.add("show");
-  clearTimeout(showMessage.timer); showMessage.timer=setTimeout(()=>el.classList.remove("show"),2600);
-}
-document.querySelector("#enter").addEventListener("click",()=>{
-  document.querySelector("#intro").classList.add("hidden");
-  showMessage("You made it. Take your time.");
-});
-window.addEventListener("keydown",e=>{
-  keys.add(e.code);
-  if(["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code)) e.preventDefault();
-  if(e.code==="KeyE" && !e.repeat) interact();
-});
-window.addEventListener("keyup",e=>keys.delete(e.code));
-
-renderer.domElement.addEventListener("pointerdown",e=>{
-  if(e.target.closest("#stick-base")) return;
-  dragging=true; lastX=e.clientX; lastY=e.clientY;
-  renderer.domElement.setPointerCapture?.(e.pointerId);
-});
-renderer.domElement.addEventListener("pointermove",e=>{
-  if(!dragging) return;
-  const dx=e.clientX-lastX, dy=e.clientY-lastY; lastX=e.clientX; lastY=e.clientY;
-  yaw-=dx*.005; pitch=clamp(pitch+dy*.004,-.08,1.05);
-});
-window.addEventListener("pointerup",()=>dragging=false);
-window.addEventListener("pointercancel",()=>dragging=false);
-
-let stickPointer=null;
-stickBase.addEventListener("pointerdown",e=>{stickPointer=e.pointerId;stickBase.setPointerCapture(e.pointerId);updateStick(e);});
-stickBase.addEventListener("pointermove",e=>{if(e.pointerId===stickPointer)updateStick(e);});
-function updateStick(e){
-  const r=stickBase.getBoundingClientRect(), dx=e.clientX-(r.left+r.width/2), dy=e.clientY-(r.top+r.height/2);
-  const len=Math.hypot(dx,dy), max=36, scale=len>max?max/len:1;
-  const x=dx*scale,y=dy*scale; stick.style.transform=`translate(${x}px,${y}px)`;
-  moveX=x/max; moveY=-y/max;
-}
-function resetStick(){stickPointer=null;moveX=0;moveY=0;stick.style.transform="translate(0,0)";}
-stickBase.addEventListener("pointerup",resetStick); stickBase.addEventListener("pointercancel",resetStick);
-
+const lookHint = document.querySelector("#look-hint");
+const desktopHint = document.querySelector("#desktop-hint");
 const interactionButton = document.querySelector("#interact");
 const fishLabel = document.querySelector("#fish-count");
-const interactionSpots = [
-  { name: "the cottage", x: -5, z: 1.2, radius: 3.2, action: "rest" },
-  { name: "the fishing pier", x: 5, z: 19.1, radius: 3.3, action: "fish" },
-  { name: "the garden", x: 12, z: 5, radius: 2.5, action: "gather" }
-];
+const introEl = document.querySelector("#intro");
+
+function isTouchLayout() {
+  return touchMedia.matches || document.body.classList.contains("touch-mode");
+}
+
+function showMessage(text, duration = 2600) {
+  const el = document.querySelector("#message");
+  el.textContent = text;
+  el.classList.add("show");
+  clearTimeout(showMessage.timer);
+  showMessage.timer = setTimeout(() => el.classList.remove("show"), duration);
+}
+
+function triggerJump() {
+  if (!gameEntered || !onGround) return;
+  velocityY = 5.6;
+  onGround = false;
+}
+
+function triggerWave() {
+  if (!gameEntered) return;
+  waveTime = 1.4;
+  showMessage("👋 Hello there! What a peaceful day on the island.", 2000);
+}
+
+document.querySelector("#enter").addEventListener("click", () => {
+  gameEntered = true;
+  introEl.classList.add("hidden");
+  showMessage("You made it. Walk down the path or visit the pier!");
+});
+
+document.querySelector("#jump-btn").addEventListener("click", triggerJump);
+document.querySelector("#wave-btn").addEventListener("click", triggerWave);
+
+window.addEventListener("keydown", (e) => {
+  if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+    e.preventDefault();
+  }
+  if (!gameEntered) {
+    if (e.code === "Enter" || e.code === "Space") {
+      document.querySelector("#enter").click();
+    }
+    return;
+  }
+  keys.add(e.code);
+  if (e.code === "KeyE" && !e.repeat) interact();
+  if (e.code === "KeyQ" && !e.repeat) triggerWave();
+  if (e.code === "Space" && !e.repeat) triggerJump();
+});
+
+window.addEventListener("keyup", (e) => keys.delete(e.code));
+window.addEventListener("blur", () => {
+  keys.clear();
+  resetStick();
+  lookPointerId = null;
+});
+
+// Multi-touch safe camera orbit drag on canvas
+renderer.domElement.addEventListener("pointerdown", (e) => {
+  if (e.pointerType === "touch") document.body.classList.add("touch-mode");
+  if (lookPointerId !== null || e.pointerId === stickPointerId) return;
+  lookPointerId = e.pointerId;
+  lastX = e.clientX;
+  lastY = e.clientY;
+  renderer.domElement.setPointerCapture?.(e.pointerId);
+});
+
+renderer.domElement.addEventListener("pointermove", (e) => {
+  if (e.pointerId !== lookPointerId) return;
+  const dx = e.clientX - lastX;
+  const dy = e.clientY - lastY;
+  lastX = e.clientX;
+  lastY = e.clientY;
+  if (Math.hypot(dx, dy) > 2) lookHint?.classList.add("dismissed");
+  yaw -= dx * 0.0052;
+  pitch = clamp(pitch + dy * 0.0042, -0.05, 1.05);
+});
+
+function endLookDrag(e) {
+  if (e.pointerId === lookPointerId) {
+    lookPointerId = null;
+  }
+}
+window.addEventListener("pointerup", endLookDrag);
+window.addEventListener("pointercancel", endLookDrag);
+
+renderer.domElement.addEventListener(
+  "wheel",
+  (e) => {
+    e.preventDefault();
+    camDistance = clamp(camDistance + e.deltaY * 0.006, 4.8, 14.0);
+  },
+  { passive: false }
+);
+
+// Multi-touch safe virtual joystick
+stickBase.addEventListener("pointerdown", (e) => {
+  if (e.pointerType === "touch") document.body.classList.add("touch-mode");
+  if (stickPointerId !== null) return;
+  stickPointerId = e.pointerId;
+  stickBase.setPointerCapture?.(e.pointerId);
+  updateStick(e);
+});
+
+stickBase.addEventListener("pointermove", (e) => {
+  if (e.pointerId === stickPointerId) updateStick(e);
+});
+
+function updateStick(e) {
+  const r = stickBase.getBoundingClientRect();
+  const dx = e.clientX - (r.left + r.width / 2);
+  const dy = e.clientY - (r.top + r.height / 2);
+  const len = Math.hypot(dx, dy);
+  const max = Math.min(36, r.width * 0.34);
+  const scale = len > max ? max / len : 1;
+  const x = dx * scale;
+  const y = dy * scale;
+  stick.style.transform = `translate(${x}px, ${y}px)`;
+  moveX = x / max;
+  moveY = -y / max;
+}
+
+function resetStick(e) {
+  if (e && e.pointerId !== undefined && e.pointerId !== stickPointerId) return;
+  stickPointerId = null;
+  moveX = 0;
+  moveY = 0;
+  stick.style.transform = "translate(0, 0)";
+}
+stickBase.addEventListener("pointerup", resetStick);
+stickBase.addEventListener("pointercancel", resetStick);
+
 function nearestSpot() {
-  let nearest = null, best = Infinity;
+  let nearest = null;
+  let best = Infinity;
   for (const spot of interactionSpots) {
     const d = Math.hypot(avatar.position.x - spot.x, avatar.position.z - spot.z);
-    if (d < spot.radius && d < best) { nearest = spot; best = d; }
+    if (d < spot.radius && d < best) {
+      nearest = spot;
+      best = d;
+    }
   }
   return nearest;
 }
+
 function interact() {
-  if (!activePrompt || actionCooldown > 0) return;
-  actionCooldown = .8;
+  if (!gameEntered || !activePrompt || actionCooldown > 0) return;
+  actionCooldown = 0.7;
   if (activePrompt.action === "fish") {
     fishCount++;
-    fishLabel.textContent = "FISH " + fishCount;
-    showMessage(fishCount % 3 === 0 ? "A rare little fish! Your collection is growing." : "You caught a little fish. Nice and easy.");
+    fishLabel.textContent = `FISH ${fishCount}`;
+    showMessage(
+      fishCount % 3 === 0
+        ? "✨ A rare little fish! Your collection is growing."
+        : "🐟 You caught a little fish off the pier."
+    );
   } else if (activePrompt.action === "rest") {
-    showMessage("You take a quiet moment by the cottage.");
+    showMessage("☕ You take a quiet moment on the cottage bench.");
   } else {
-    showMessage("You gathered a few island flowers.");
+    showMessage("🌼 You gathered fresh island wildflowers.");
   }
 }
 interactionButton.addEventListener("click", interact);
 
-function update(dt,time){
-  const forward=(keys.has("KeyW")||keys.has("ArrowUp")?1:0)-(keys.has("KeyS")||keys.has("ArrowDown")?1:0)+moveY;
-  const strafe=(keys.has("KeyD")||keys.has("ArrowRight")?1:0)-(keys.has("KeyA")||keys.has("ArrowLeft")?1:0)+moveX;
-  const input=new THREE.Vector2(strafe,forward);
-  if(input.length()>1) input.normalize();
-  const speed=6.2;
-  const dir=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));
-  const right=new THREE.Vector3(dir.z,0,-dir.x);
-  avatar.position.addScaledVector(dir,input.y*speed*dt);
-  avatar.position.addScaledVector(right,input.x*speed*dt);
-  const previous = avatar.position.clone();
-  avatar.position.x=clamp(avatar.position.x,-21,21);
-  avatar.position.z=clamp(avatar.position.z,-16,18);
-  if (avatar.position.y <= .9) {
-    for (const obstacle of solidCircles) {
-      const dx=avatar.position.x-obstacle.x, dz=avatar.position.z-obstacle.z;
-      const distance=Math.hypot(dx,dz), minDistance=obstacle.r+.48;
-      if(distance<minDistance && distance>0) {
-        avatar.position.x=obstacle.x+dx/distance*minDistance;
-        avatar.position.z=obstacle.z+dz/distance*minDistance;
-      } else if(distance===0) { avatar.position.x=previous.x; avatar.position.z=previous.z; }
+function lerpAngle(current, target, factor) {
+  let diff = ((target - current + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return current + diff * factor;
+}
+
+const inputVec = new THREE.Vector2();
+const forwardDir = new THREE.Vector3();
+const rightDir = new THREE.Vector3();
+const moveWorld = new THREE.Vector3();
+const camTarget = new THREE.Vector3();
+
+function update(dt, time) {
+  const prevPos = avatar.position.clone();
+
+  const rawForward =
+    (gameEntered && (keys.has("KeyW") || keys.has("ArrowUp")) ? 1 : 0) -
+    (gameEntered && (keys.has("KeyS") || keys.has("ArrowDown")) ? 1 : 0) +
+    (gameEntered ? moveY : 0);
+  const rawStrafe =
+    (gameEntered && (keys.has("KeyD") || keys.has("ArrowRight")) ? 1 : 0) -
+    (gameEntered && (keys.has("KeyA") || keys.has("ArrowLeft")) ? 1 : 0) +
+    (gameEntered ? moveX : 0);
+
+  inputVec.set(rawStrafe, rawForward);
+  if (inputVec.length() > 1) inputVec.normalize();
+
+  // Camera-relative movement on XZ plane:
+  // forwardDir points from camera toward avatar; rightDir = forwardDir × Up = (-cos(yaw), 0, sin(yaw))
+  forwardDir.set(Math.sin(yaw), 0, Math.cos(yaw));
+  rightDir.set(-forwardDir.z, 0, forwardDir.x);
+
+  const speed = 6.2;
+  moveWorld
+    .set(0, 0, 0)
+    .addScaledVector(forwardDir, inputVec.y)
+    .addScaledVector(rightDir, inputVec.x);
+
+  avatar.position.addScaledVector(moveWorld, speed * dt);
+
+  // Enforce elliptical shoreline + pier corridor
+  constrainToWalkableArea(avatar.position, prevPos);
+
+  // Horizontal circular obstacle collision (active even while jumping so avatar cannot land inside cottage/trees)
+  const avatarRadius = 0.46;
+  for (const obstacle of solidCircles) {
+    const dx = avatar.position.x - obstacle.x;
+    const dz = avatar.position.z - obstacle.z;
+    const dist = Math.hypot(dx, dz);
+    const minDist = obstacle.r + avatarRadius;
+    if (dist < minDist) {
+      if (dist > 0.0001) {
+        avatar.position.x = obstacle.x + (dx / dist) * minDist;
+        avatar.position.z = obstacle.z + (dz / dist) * minDist;
+      } else {
+        avatar.position.x = prevPos.x;
+        avatar.position.z = prevPos.z;
+      }
     }
   }
-  const moving = input.lengthSq() > .01;
-  if(moving){avatar.rotation.y=Math.atan2(strafe,forward)+yaw; body.position.y=1.05+Math.abs(Math.sin(time*11))*.045; }
-  else body.position.y=1.05;
-  const stride = moving && onGround ? Math.sin(time*10) : 0;
-  for (const limb of limbs) {
-    limb.leg.rotation.x = stride * .62 * limb.side;
-    limb.arm.rotation.x = -stride * .48 * limb.side;
+  constrainToWalkableArea(avatar.position, prevPos);
+
+  // Vertical terrain & pier deck grounding + jump physics
+  const groundY = getGroundHeight(avatar.position.x, avatar.position.z);
+  if (!onGround) {
+    velocityY -= 15.5 * dt;
+    avatar.position.y += velocityY * dt;
+    if (avatar.position.y <= groundY) {
+      avatar.position.y = groundY;
+      velocityY = 0;
+      onGround = true;
+    }
+  } else {
+    avatar.position.y = groundY;
   }
-  actionCooldown=Math.max(0,actionCooldown-dt);
-  activePrompt=nearestSpot();
-  interactionButton.classList.toggle("visible",!!activePrompt);
-  interactionButton.textContent=activePrompt ? (activePrompt.action==="fish" ? "FISH · E" : "INTERACT · E") : "INTERACT";
-  if(activePrompt && !isCoarse) document.querySelector("#desktop-hint").textContent="NEAR "+activePrompt.name.toUpperCase()+" · PRESS E";
-  else document.querySelector("#desktop-hint").textContent=isCoarse?"LEFT STICK · DRAG TO LOOK · TAP INTERACT":"WASD / ARROWS · DRAG TO LOOK · SPACE TO JUMP · E TO INTERACT";
-  if(keys.has("Space")&&onGround){velocityY=5.5;onGround=false;keys.delete("Space");}
-  velocityY-=14*dt; avatar.position.y+=velocityY*dt;
-  if(avatar.position.y<.72){avatar.position.y=.72;velocityY=0;onGround=true;}
-  waveTime=Math.max(0,waveTime-dt);
-  const target=new THREE.Vector3(
-    avatar.position.x-Math.sin(yaw)*camDistance,
-    avatar.position.y+2.2+Math.sin(pitch)*camDistance,
-    avatar.position.z-Math.cos(yaw)*camDistance
+
+  // Smooth avatar facing rotation & walking stride animation
+  const moving = moveWorld.lengthSq() > 0.008;
+  if (moving) {
+    const targetRot = Math.atan2(moveWorld.x, moveWorld.z);
+    avatar.rotation.y = lerpAngle(avatar.rotation.y, targetRot, 1 - Math.exp(-14 * dt));
+    visualRoot.position.y = onGround ? Math.abs(Math.sin(time * 11)) * 0.05 : 0;
+  } else {
+    visualRoot.position.y = 0;
+  }
+
+  waveTime = Math.max(0, waveTime - dt);
+  const stride = moving && onGround ? Math.sin(time * 10.5) : 0;
+  for (const limb of limbs) {
+    limb.leg.rotation.x = stride * 0.62 * limb.side;
+    if (waveTime > 0 && limb.side === 1) {
+      limb.arm.rotation.x = -2.45;
+      limb.arm.rotation.z = 0.45 + Math.sin(time * 14) * 0.32;
+    } else {
+      limb.arm.rotation.x = -stride * 0.48 * limb.side;
+      limb.arm.rotation.z = 0;
+    }
+  }
+
+  // Pulse spot rings softly
+  for (let i = 0; i < spotRings.length; i++) {
+    const s = 1 + Math.sin(time * 2.5 + i) * 0.07;
+    spotRings[i].scale.set(s, s, 1);
+  }
+
+  // Drift clouds gently
+  for (let i = 0; i < clouds.length; i++) {
+    clouds[i].position.x += dt * (0.22 + (i % 3) * 0.08);
+    if (clouds[i].position.x > 58) clouds[i].position.x = -58;
+  }
+
+  // Interaction detection & adaptive HUD labels
+  actionCooldown = Math.max(0, actionCooldown - dt);
+  activePrompt = nearestSpot();
+  interactionButton.classList.toggle("visible", !!activePrompt);
+  const touchUI = isTouchLayout();
+
+  if (activePrompt) {
+    interactionButton.textContent = touchUI
+      ? activePrompt.promptLabel
+      : `${activePrompt.promptLabel} · E`;
+    desktopHint.textContent = touchUI
+      ? `NEAR ${activePrompt.name.toUpperCase()} · TAP ${activePrompt.promptLabel}`
+      : `NEAR ${activePrompt.name.toUpperCase()} · PRESS E TO ${activePrompt.promptLabel}`;
+  } else {
+    interactionButton.textContent = "INTERACT";
+    desktopHint.textContent = touchUI
+      ? "LEFT STICK TO WALK · DRAG SCREEN TO LOOK"
+      : "WASD / ARROWS · DRAG TO LOOK · SPACE JUMP · Q WAVE · E INTERACT";
+  }
+
+  // Third-person orbit camera with terrain clearance
+  camTarget.set(
+    avatar.position.x - Math.sin(yaw) * camDistance,
+    avatar.position.y + 2.15 + Math.sin(pitch) * camDistance,
+    avatar.position.z - Math.cos(yaw) * camDistance
   );
-  camera.position.lerp(target,1-Math.exp(-7*dt));
-  camera.lookAt(avatar.position.x,avatar.position.y+1.1,avatar.position.z);
-  const bob=Math.sin(time*.35)*.08; water.position.y=-1+ bob*.15;
+  const camTerrainFloor = getIslandTerrainHeight(camTarget.x, camTarget.z) + 0.7;
+  if (camTarget.y < camTerrainFloor) camTarget.y = camTerrainFloor;
+
+  camera.position.lerp(camTarget, 1 - Math.exp(-8 * dt));
+  camera.lookAt(avatar.position.x, avatar.position.y + 1.25, avatar.position.z);
+
+  water.position.y = ISLAND_CONFIG.waterLevel + Math.sin(time * 0.85) * 0.03;
 }
-let last=performance.now();
-function animate(now){
+
+let last = performance.now();
+function animate(now) {
   requestAnimationFrame(animate);
-  const dt=Math.min((now-last)/1000,.04); last=now;
-  update(dt,now/1000);
-  renderer.render(scene,camera);
+  const dt = Math.min((now - last) / 1000, 0.04);
+  last = now;
+  update(dt, now / 1000);
+  renderer.render(scene, camera);
 }
 requestAnimationFrame(animate);
 
-window.addEventListener("resize",()=>{
-  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth,innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));
+window.addEventListener("resize", () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.8));
 });
-showMessage(isCoarse?"Use the left stick to walk. Tap INTERACT near island spots.":"Explore with WASD. Press E near the cottage, pier, or garden.");
+
+showMessage(
+  isTouchLayout()
+    ? "Use the left stick to walk. Tap buttons near island spots."
+    : "Explore with WASD. Visit the cottage, garden, or fishing pier."
+);
