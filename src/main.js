@@ -4,7 +4,13 @@ import { EMOTE_ICONS, EMOTE_LIST, SHIRT_PALETTE, createAvatarRig } from "./avata
 import { FISH_CATALOG, ITEMS_BY_ID, RARITY_TIERS } from "./catalog.js";
 import { createFishingSystem } from "./fishing.js";
 import { createMultiplayerClient } from "./multiplayer.js";
-import { createGameStore } from "./storage.js";
+import {
+  createGameStore,
+  ensureMyIslandIdentity,
+  sanitizeIslandId,
+  saveMyIslandVisibility
+} from "./storage.js";
+import { createBoatTravelSystem } from "./travel.js";
 import {
   buildIslandWorld,
   constrainToWalkableArea,
@@ -14,6 +20,21 @@ import {
 
 const store = createGameStore();
 const ambientAudio = createAmbientAudio();
+const myIsland = ensureMyIslandIdentity();
+const startupParams = new URLSearchParams(window.location.search);
+const requestedIsland = sanitizeIslandId(
+  startupParams.get("isle") || startupParams.get("island") || ""
+);
+let activeIslandId = requestedIsland || myIsland.islandId;
+let myIslandVisibility = myIsland.visibility;
+let isVisitingFriend = activeIslandId !== myIsland.islandId;
+
+if (requestedIsland && requestedIsland === myIsland.islandId) {
+  const cleanUrl = new URL(window.location.href);
+  cleanUrl.searchParams.delete("isle");
+  cleanUrl.searchParams.delete("island");
+  window.history.replaceState({}, "", cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+}
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2("#d9ece8", 0.0068);
@@ -662,6 +683,141 @@ function renderOnlineModal() {
   }
 }
 
+const visibilityBtn = document.querySelector("#visibility-btn");
+const homeIslandBtn = document.querySelector("#home-island-btn");
+const onlineIslandLabel = document.querySelector("#online-island-label");
+const visibilityModal = document.querySelector("#visibility-modal");
+const visibilityCloseBtn = document.querySelector("#visibility-close-btn");
+const visibilitySummary = document.querySelector("#visibility-summary");
+const visOptionsEl = document.querySelector("#vis-options");
+const visOptionBtns = document.querySelectorAll(".vis-option-btn");
+const visInviteBox = document.querySelector("#vis-invite-box");
+const inviteLinkText = document.querySelector("#invite-link-text");
+const copyInviteBtn = document.querySelector("#copy-invite-btn");
+const islandClosedCard = document.querySelector("#island-closed-card");
+const closedDesc = document.querySelector("#closed-desc");
+const closedReturnHomeBtn = document.querySelector("#closed-return-home-btn");
+
+const boatTravel = createBoatTravelSystem({
+  scene,
+  camera,
+  avatar,
+  onArrive: () => {
+    yaw = Math.PI;
+    pitch = 0.28;
+    velocityY = 0;
+    onGround = true;
+  }
+});
+
+function buildInviteUrl() {
+  const url = new URL(window.location.href);
+  url.search = "";
+  url.searchParams.set("isle", myIsland.islandId);
+  return url.toString();
+}
+
+function syncIslandHud() {
+  if (onlineIslandLabel) {
+    onlineIslandLabel.textContent = `Island: ${activeIslandId}`;
+  }
+  if (homeIslandBtn) {
+    homeIslandBtn.classList.toggle("visible", isVisitingFriend);
+  }
+  if (visibilityBtn) {
+    visibilityBtn.classList.remove("vis-solo", "vis-invite", "vis-public", "visiting");
+    if (isVisitingFriend) {
+      visibilityBtn.classList.add("visiting");
+      visibilityBtn.textContent = "⛵ 방문 중";
+    } else if (myIslandVisibility === "solo") {
+      visibilityBtn.classList.add("vis-solo");
+      visibilityBtn.textContent = "🔒 나만 홀로";
+    } else if (myIslandVisibility === "public") {
+      visibilityBtn.classList.add("vis-public");
+      visibilityBtn.textContent = "🌐 모두 오픈";
+    } else {
+      visibilityBtn.classList.add("vis-invite");
+      visibilityBtn.textContent = "💌 친구 초대";
+    }
+  }
+  if (visibilitySummary) {
+    visibilitySummary.textContent = isVisitingFriend
+      ? `방문 중인 섬: ${activeIslandId} (내 섬: ${myIsland.islandId})`
+      : `내 섬 ID: ${myIsland.islandId}`;
+  }
+  if (visOptionsEl) {
+    visOptionsEl.style.display = isVisitingFriend ? "none" : "flex";
+  }
+  for (const btn of visOptionBtns) {
+    btn.classList.toggle("active", btn.dataset.vis === myIslandVisibility);
+  }
+  if (inviteLinkText) {
+    inviteLinkText.textContent = buildInviteUrl();
+  }
+  if (visInviteBox) {
+    visInviteBox.classList.toggle("hidden", isVisitingFriend || myIslandVisibility === "solo");
+  }
+}
+
+syncIslandHud();
+
+function toggleVisibilityModal(forceOpen) {
+  if (!gameEntered) return;
+  const shouldOpen =
+    forceOpen !== undefined ? forceOpen : !visibilityModal.classList.contains("open");
+  if (shouldOpen) {
+    codexModal.classList.remove("open");
+    bagModal.classList.remove("open");
+    onlineModal.classList.remove("open");
+    syncIslandHud();
+    visibilityModal.classList.add("open");
+  } else {
+    visibilityModal.classList.remove("open");
+  }
+}
+
+visibilityBtn?.addEventListener("click", () => toggleVisibilityModal());
+visibilityCloseBtn?.addEventListener("click", () => toggleVisibilityModal(false));
+visibilityModal?.addEventListener("click", (e) => {
+  if (e.target === visibilityModal) toggleVisibilityModal(false);
+});
+
+for (const btn of visOptionBtns) {
+  btn.addEventListener("click", async () => {
+    if (isVisitingFriend) return;
+    const nextVis = btn.dataset.vis;
+    if (!nextVis) return;
+    myIslandVisibility = nextVis;
+    saveMyIslandVisibility(nextVis);
+    syncIslandHud();
+    const res = await multiplayer.sendVisibility(nextVis);
+    if (nextVis === "solo") {
+      showMessage("🔒 나만 홀로 모드로 전환했어요.", 2200);
+    } else if (nextVis === "public") {
+      showMessage("🌐 모두 오픈 모드로 전환했어요.", 2200);
+    } else {
+      showMessage("💌 친구 초대 모드로 전환했어요.", 2200);
+    }
+    if (res?.offline) {
+      // Saved locally in solo/offline mode
+    }
+  });
+}
+
+copyInviteBtn?.addEventListener("click", async () => {
+  const link = buildInviteUrl();
+  try {
+    await navigator.clipboard.writeText(link);
+    copyInviteBtn.textContent = "✓ 복사됨!";
+    showMessage("💌 친구 초대 링크를 복사했어요!", 2200);
+    setTimeout(() => {
+      copyInviteBtn.textContent = "🔗 링크 복사";
+    }, 1800);
+  } catch {
+    showMessage(`초대 링크: ${link}`, 4000);
+  }
+});
+
 const multiplayer = createMultiplayerClient({
   scene,
   getLocalProfile: () => {
@@ -680,6 +836,10 @@ const multiplayer = createMultiplayerClient({
     moving: currentMoving,
     waving: waveTime > 0
   }),
+  getIslandContext: () => ({
+    islandId: activeIslandId,
+    ownerToken: activeIslandId === myIsland.islandId ? myIsland.ownerToken : ""
+  }),
   isBlocked: (id) => store.isBlocked(id),
   onStatusChange: (snapshot) => {
     latestOnlineSnapshot = snapshot;
@@ -687,7 +847,7 @@ const multiplayer = createMultiplayerClient({
     if (snapshot.status === "connected") {
       onlineBtn.classList.add("connected");
       onlineBtn.textContent = `🟢 ${snapshot.onlineCount} ONLINE`;
-      chatModeNote.textContent = "Live island";
+      chatModeNote.textContent = isVisitingFriend ? `Friend's island` : "Live island";
     } else if (snapshot.status === "reconnecting" || snapshot.status === "connecting") {
       onlineBtn.classList.add("reconnecting");
       onlineBtn.textContent = "🟡 CONNECTING";
@@ -698,6 +858,23 @@ const multiplayer = createMultiplayerClient({
     }
     if (onlineModal.classList.contains("open")) renderOnlineModal();
     if (chatDrawer.classList.contains("open") && chatEntries.length === 0) renderChatMessages();
+  },
+  onVisibilityChange: ({ visibility, isOwner }) => {
+    if (!isVisitingFriend && isOwner && visibility) {
+      myIslandVisibility = visibility;
+      saveMyIslandVisibility(visibility);
+      syncIslandHud();
+    }
+  },
+  onIslandClosed: (msg) => {
+    if (boatTravel.isActive()) boatTravel.skip();
+    if (closedDesc) {
+      closedDesc.textContent =
+        msg?.reason === "The island owner switched to Solo mode."
+          ? "섬 주인이 방금 '나만 홀로' 모드로 전환했어요. 내 섬으로 돌아가 산책을 이어갈 수 있어요."
+          : "섬 주인이 '나만 홀로' 모드로 설정해 두었어요. 내 섬으로 돌아가서 낚시와 산책을 이어갈 수 있어요.";
+    }
+    islandClosedCard?.classList.add("open");
   },
   onPlayerEvent: (type, player) => {
     if (!gameEntered) return;
@@ -734,9 +911,40 @@ const multiplayer = createMultiplayerClient({
       showMessage("⏳ Easy there! Wait 1 second between messages.", 1800);
     } else if (msg.type === "report_ok") {
       showMessage("🛡️ Report received. Thank you for keeping the island cozy.", 2400);
+    } else if (msg.type === "error" && msg.code === "forbidden") {
+      showMessage("🔒 Only the island owner can change this setting.", 2200);
     }
   }
 });
+
+function returnToMyIsland() {
+  islandClosedCard?.classList.remove("open");
+  visibilityModal?.classList.remove("open");
+  if (!isVisitingFriend && activeIslandId === myIsland.islandId) return;
+
+  activeIslandId = myIsland.islandId;
+  isVisitingFriend = false;
+
+  const cleanUrl = new URL(window.location.href);
+  cleanUrl.searchParams.delete("isle");
+  cleanUrl.searchParams.delete("island");
+  window.history.replaceState({}, "", cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+
+  chatEntries.length = 0;
+  renderChatMessages();
+  syncIslandHud();
+  multiplayer.switchIsland();
+  boatTravel.start({
+    islandId: myIsland.islandId,
+    isReturning: true,
+    onComplete: () => {
+      showMessage("🏠 내 섬 부두로 돌아왔어요!", 2400);
+    }
+  });
+}
+
+homeIslandBtn?.addEventListener("click", returnToMyIsland);
+closedReturnHomeBtn?.addEventListener("click", returnToMyIsland);
 
 function toggleOnlineModal(forceOpen) {
   if (!gameEntered) return;
@@ -745,6 +953,7 @@ function toggleOnlineModal(forceOpen) {
   if (shouldOpen) {
     codexModal.classList.remove("open");
     bagModal.classList.remove("open");
+    visibilityModal?.classList.remove("open");
     renderOnlineModal();
     onlineModal.classList.add("open");
   } else {
@@ -767,12 +976,14 @@ function isModalOpen() {
     codexModal.classList.contains("open") ||
     bagModal.classList.contains("open") ||
     onlineModal.classList.contains("open") ||
-    safetyModal.classList.contains("open")
+    safetyModal.classList.contains("open") ||
+    Boolean(visibilityModal?.classList.contains("open")) ||
+    Boolean(islandClosedCard?.classList.contains("open"))
   );
 }
 
 function isOverlayBlockingMovement() {
-  return fishing.isActive() || isModalOpen();
+  return fishing.isActive() || boatTravel.isActive() || isModalOpen();
 }
 
 function triggerJump() {
@@ -800,10 +1011,19 @@ document.querySelector("#enter").addEventListener("click", () => {
 
   gameEntered = true;
   introEl.classList.add("hidden");
+  syncIslandHud();
   multiplayer.connect();
   renderChatMessages();
 
-  if (store.hasExistingSave()) {
+  if (isVisitingFriend) {
+    boatTravel.start({
+      islandId: activeIslandId,
+      isReturning: false,
+      onComplete: () => {
+        showMessage(`⛵ ${activeIslandId} 섬 부두에 도착했어요!`, 2600);
+      }
+    });
+  } else if (store.hasExistingSave()) {
     showMessage(
       `Welcome back! ${store.getTotalItemCount("all")} items restored in your Island Bag.`
     );
@@ -832,6 +1052,10 @@ window.addEventListener("keydown", (e) => {
   }
 
   if (e.code === "Escape") {
+    if (visibilityModal?.classList.contains("open")) {
+      toggleVisibilityModal(false);
+      return;
+    }
     if (safetyModal.classList.contains("open")) {
       closeSafetyModal();
       return;
@@ -1047,6 +1271,20 @@ const moveWorld = new THREE.Vector3();
 const camTarget = new THREE.Vector3();
 
 function update(dt, time) {
+  if (boatTravel.update(dt, time)) {
+    currentMoving = false;
+    interactionButton.classList.remove("visible");
+    localRig.animatePose(time, {
+      moving: false,
+      onGround: true,
+      waving: false,
+      lockRightArm: false
+    });
+    multiplayer.update(dt, time);
+    updateWorldProps(dt, time, avatar.position);
+    return;
+  }
+
   const prevPos = avatar.position.clone();
   const canMove = gameEntered && !isOverlayBlockingMovement();
 

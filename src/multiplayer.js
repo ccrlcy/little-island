@@ -11,13 +11,16 @@ export function createMultiplayerClient({
   scene,
   getLocalProfile,
   getLocalPose,
+  getIslandContext = () => ({ islandId: "main", ownerToken: "" }),
   isBlocked = () => false,
   onStatusChange,
   onPlayerEvent,
   onChatMessage,
   onChatHistory,
   onEmoteMessage,
-  onServerFeedback
+  onServerFeedback,
+  onVisibilityChange,
+  onIslandClosed
 }) {
   const remotePlayers = new Map();
   let ws = null;
@@ -28,12 +31,19 @@ export function createMultiplayerClient({
   let lastSentAt = 0;
   let lastSentPose = null;
   let intentionallyClosed = false;
+  let closedByServer = false;
+  let currentVisibility = "invite";
+  let currentIsOwner = false;
 
   const isOfflineForced = new URLSearchParams(window.location.search).get("offline") === "1";
 
   function notifyStatus() {
+    const ctx = getIslandContext();
     onStatusChange?.({
       status,
+      islandId: ctx.islandId || "main",
+      visibility: currentVisibility,
+      isOwner: currentIsOwner,
       onlineCount: status === "connected" ? remotePlayers.size + 1 : 1,
       remotePlayers: Array.from(remotePlayers.values()).map((p) => ({
         id: p.id,
@@ -124,8 +134,9 @@ export function createMultiplayerClient({
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const profile = getLocalProfile();
     const pose = getLocalPose();
+    const ctx = getIslandContext();
     const params = new URLSearchParams({
-      island: "main",
+      isle: ctx.islandId || "main",
       guestId: profile.guestId,
       nickname: profile.nickname || "Islander",
       color: profile.shirtColor || "#e9f1d5",
@@ -134,11 +145,14 @@ export function createMultiplayerClient({
       z: pose.z.toFixed(2),
       yaw: pose.yaw.toFixed(3)
     });
+    if (ctx.ownerToken) {
+      params.set("ownerToken", ctx.ownerToken);
+    }
     return `${protocol}//${window.location.host}/ws?${params.toString()}`;
   }
 
   function scheduleReconnect() {
-    if (intentionallyClosed || isOfflineForced) return;
+    if (intentionallyClosed || closedByServer || isOfflineForced) return;
     clearTimeout(reconnectTimer);
     if (reconnectAttempts >= 3 && status !== "connected") {
       status = "solo";
@@ -169,6 +183,7 @@ export function createMultiplayerClient({
     }
 
     intentionallyClosed = false;
+    closedByServer = false;
     if (!silent) {
       status = reconnectAttempts > 0 ? "reconnecting" : "connecting";
       notifyStatus();
@@ -209,10 +224,42 @@ export function createMultiplayerClient({
         for (const player of msg.players || []) {
           upsertRemotePlayer(player, true);
         }
+        if (typeof msg.visibility === "string") {
+          currentVisibility = msg.visibility;
+        }
+        currentIsOwner = Boolean(msg.isOwner);
+        onVisibilityChange?.({
+          visibility: currentVisibility,
+          isOwner: currentIsOwner,
+          islandId: msg.island || getIslandContext().islandId
+        });
         if (Array.isArray(msg.recentChats)) {
           onChatHistory?.(msg.recentChats.filter((c) => !isBlocked(c.id)));
         }
         notifyStatus();
+        return;
+      }
+
+      if (msg.type === "visibility_updated" && typeof msg.visibility === "string") {
+        currentVisibility = msg.visibility;
+        onVisibilityChange?.({
+          visibility: currentVisibility,
+          isOwner: currentIsOwner,
+          islandId: msg.island || getIslandContext().islandId
+        });
+        notifyStatus();
+        return;
+      }
+
+      if (msg.type === "island_closed") {
+        closedByServer = true;
+        intentionallyClosed = true;
+        clearTimeout(reconnectTimer);
+        clearInterval(heartbeatTimer);
+        clearAllRemotes();
+        status = "solo";
+        notifyStatus();
+        onIslandClosed?.(msg);
         return;
       }
 
@@ -331,6 +378,35 @@ export function createMultiplayerClient({
     return true;
   }
 
+  async function sendVisibility(visibility) {
+    const ctx = getIslandContext();
+    if (ws?.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "set_visibility", visibility }));
+      return { ok: true, visibility };
+    }
+    if (!ctx.ownerToken || isOfflineForced) {
+      return { ok: false, offline: true };
+    }
+    try {
+      const res = await fetch(
+        `/api/island/visibility?isle=${encodeURIComponent(ctx.islandId || "main")}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ visibility, ownerToken: ctx.ownerToken })
+        }
+      );
+      const data = await res.json();
+      if (data?.ok) {
+        currentVisibility = data.visibility;
+        notifyStatus();
+      }
+      return data;
+    } catch {
+      return { ok: false, offline: true };
+    }
+  }
+
   function update(dt, time) {
     for (const remote of remotePlayers.values()) {
       const posFactor = 1 - Math.exp(-12 * dt);
@@ -378,6 +454,15 @@ export function createMultiplayerClient({
 
   function retryConnect() {
     reconnectAttempts = 0;
+    closedByServer = false;
+    disconnect();
+    connect();
+  }
+
+  function switchIsland() {
+    reconnectAttempts = 0;
+    closedByServer = false;
+    currentIsOwner = false;
     disconnect();
     connect();
   }
@@ -386,6 +471,7 @@ export function createMultiplayerClient({
     if (
       document.visibilityState === "visible" &&
       !intentionallyClosed &&
+      !closedByServer &&
       !isOfflineForced &&
       status === "solo" &&
       (!ws || ws.readyState === WebSocket.CLOSED)
@@ -398,13 +484,17 @@ export function createMultiplayerClient({
     connect,
     disconnect,
     retryConnect,
+    switchIsland,
     sendProfileUpdate,
     sendChat,
     sendEmote,
     sendReport,
+    sendVisibility,
     refreshBlockedVisibility,
     update,
     getStatus: () => status,
+    getVisibility: () => currentVisibility,
+    getIsOwner: () => currentIsOwner,
     getOnlineCount: () => (status === "connected" ? remotePlayers.size + 1 : 1)
   };
 }

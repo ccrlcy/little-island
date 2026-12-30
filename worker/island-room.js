@@ -16,6 +16,7 @@ const ALLOWED_COLORS = new Set([
 ]);
 
 const ALLOWED_EMOTES = new Set(["wave", "fish", "shell", "heart", "coffee"]);
+const ALLOWED_VISIBILITY = new Set(["solo", "invite", "public"]);
 
 const PROFANITY_PATTERNS = [
   /\b(fuck|shit|bitch|asshole|bastard|dick|cunt|slut|whore)\b/gi,
@@ -57,6 +58,11 @@ function sanitizeIsland(raw) {
   return raw.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32) || "main";
 }
 
+function sanitizeToken(raw) {
+  if (typeof raw !== "string") return "";
+  return raw.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
+}
+
 function clampNum(val, min, max, fallback) {
   const n = Number(val);
   if (!Number.isFinite(n)) return fallback;
@@ -79,13 +85,97 @@ export class IslandRoom extends DurableObject {
           created_at INTEGER NOT NULL
         )
       `);
+      this.ctx.storage.sql.exec(`
+        CREATE TABLE IF NOT EXISTS island_meta (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          visibility TEXT NOT NULL DEFAULT 'invite',
+          owner_token TEXT NOT NULL DEFAULT '',
+          updated_at INTEGER NOT NULL
+        )
+      `);
     });
+  }
+
+  getOrInitMeta(island = "main") {
+    const rows = this.ctx.storage.sql
+      .exec("SELECT visibility, owner_token FROM island_meta WHERE id = 1")
+      .toArray();
+    if (rows.length > 0) {
+      const vis = ALLOWED_VISIBILITY.has(rows[0].visibility) ? rows[0].visibility : "invite";
+      return { visibility: vis, ownerToken: rows[0].owner_token || "" };
+    }
+    const defaultVis = island === "main" ? "public" : "invite";
+    this.ctx.storage.sql.exec(
+      "INSERT OR IGNORE INTO island_meta (id, visibility, owner_token, updated_at) VALUES (1, ?, '', ?)",
+      defaultVis,
+      Date.now()
+    );
+    return { visibility: defaultVis, ownerToken: "" };
+  }
+
+  verifyOrClaimOwner(island, rawToken) {
+    const meta = this.getOrInitMeta(island);
+    const token = sanitizeToken(rawToken);
+    if (!token || token.length < 12 || island === "main") {
+      return { isOwner: false, meta };
+    }
+    if (!meta.ownerToken) {
+      this.ctx.storage.sql.exec(
+        "UPDATE island_meta SET owner_token = ?, updated_at = ? WHERE id = 1",
+        token,
+        Date.now()
+      );
+      return { isOwner: true, meta: { ...meta, ownerToken: token } };
+    }
+    return { isOwner: token === meta.ownerToken, meta };
+  }
+
+  async setVisibility(island, rawVisibility, rawToken) {
+    const vis = typeof rawVisibility === "string" ? rawVisibility.trim().toLowerCase() : "";
+    if (!ALLOWED_VISIBILITY.has(vis)) {
+      return { ok: false, status: 400, error: "Invalid visibility mode" };
+    }
+    const { isOwner } = this.verifyOrClaimOwner(sanitizeIsland(island), rawToken);
+    if (!isOwner) {
+      return { ok: false, status: 403, error: "Only the island owner can change visibility" };
+    }
+    this.ctx.storage.sql.exec(
+      "UPDATE island_meta SET visibility = ?, updated_at = ? WHERE id = 1",
+      vis,
+      Date.now()
+    );
+    this.broadcast({ type: "visibility_updated", visibility: vis, island: sanitizeIsland(island) });
+    if (vis === "solo") {
+      this.kickNonOwners(sanitizeIsland(island), "The island owner switched to Solo mode.");
+    }
+    return { ok: true, visibility: vis };
+  }
+
+  kickNonOwners(island, reason) {
+    const payload = JSON.stringify({
+      type: "island_closed",
+      island,
+      visibility: "solo",
+      reason
+    });
+    for (const client of this.ctx.getWebSockets()) {
+      const att = client.deserializeAttachment();
+      if (!att?.isOwner) {
+        try {
+          client.send(payload);
+          client.close(4003, "island_closed");
+        } catch {
+          // Ignore closed socket
+        }
+      }
+    }
   }
 
   /**
    * RPC method for /api/island/status
    */
-  async getStatus() {
+  async getStatus(island = "main") {
+    const meta = this.getOrInitMeta(sanitizeIsland(island));
     const sockets = this.ctx.getWebSockets();
     const players = [];
     for (const ws of sockets) {
@@ -101,6 +191,7 @@ export class IslandRoom extends DurableObject {
     return {
       onlineCount: players.length,
       maxPlayers: MAX_ROOM_PLAYERS,
+      visibility: meta.visibility,
       players
     };
   }
@@ -112,6 +203,26 @@ export class IslandRoom extends DurableObject {
     }
 
     const url = new URL(request.url);
+    const island = sanitizeIsland(url.searchParams.get("isle") || url.searchParams.get("island"));
+    const ownerToken = url.searchParams.get("ownerToken") || "";
+    const { isOwner, meta } = this.verifyOrClaimOwner(island, ownerToken);
+
+    if (meta.visibility === "solo" && !isOwner) {
+      const pair = new WebSocketPair();
+      const [client, server] = Object.values(pair);
+      server.accept();
+      server.send(
+        JSON.stringify({
+          type: "island_closed",
+          island,
+          visibility: "solo",
+          reason: "This island is currently in Solo mode."
+        })
+      );
+      server.close(4003, "island_closed");
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
     const guestIdRaw = url.searchParams.get("guestId") || "";
     const guestId =
       guestIdRaw.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40) ||
@@ -141,6 +252,8 @@ export class IslandRoom extends DurableObject {
 
     const playerState = {
       id: guestId,
+      island,
+      isOwner,
       nickname: sanitizeNickname(url.searchParams.get("nickname")),
       color: sanitizeColor(url.searchParams.get("color")),
       x: clampNum(url.searchParams.get("x"), -28, 28, 0),
@@ -172,7 +285,9 @@ export class IslandRoom extends DurableObject {
       JSON.stringify({
         type: "welcome",
         selfId: guestId,
-        island: sanitizeIsland(url.searchParams.get("island")),
+        island,
+        visibility: meta.visibility,
+        isOwner,
         players: others,
         recentChats: this.recentChats
       })
@@ -351,6 +466,40 @@ export class IslandRoom extends DurableObject {
           ts: now
         })
       );
+      return;
+    }
+
+    if (msg.type === "set_visibility") {
+      if (!current.isOwner) {
+        ws.send(
+          JSON.stringify({
+            type: "error",
+            code: "forbidden",
+            message: "Only the island owner can change visibility."
+          })
+        );
+        return;
+      }
+      const nextVis =
+        typeof msg.visibility === "string" ? msg.visibility.trim().toLowerCase() : "";
+      if (!ALLOWED_VISIBILITY.has(nextVis)) return;
+
+      this.ctx.storage.sql.exec(
+        "UPDATE island_meta SET visibility = ?, updated_at = ? WHERE id = 1",
+        nextVis,
+        Date.now()
+      );
+      this.broadcast({
+        type: "visibility_updated",
+        visibility: nextVis,
+        island: current.island || "main"
+      });
+      if (nextVis === "solo") {
+        this.kickNonOwners(
+          current.island || "main",
+          "The island owner switched to Solo mode."
+        );
+      }
     }
   }
 

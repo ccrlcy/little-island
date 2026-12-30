@@ -1030,13 +1030,13 @@
     }
     body.touch-mode .hint {
       bottom: auto;
-      top: max(116px, calc(env(safe-area-inset-top) + 104px));
+      top: max(136px, calc(env(safe-area-inset-top) + 124px));
       font-size: 10px;
       padding: 6px 12px;
       max-width: min(86vw, 348px);
     }
     body.touch-mode #message {
-      top: max(150px, calc(env(safe-area-inset-top) + 138px));
+      top: max(170px, calc(env(safe-area-inset-top) + 158px));
     }
 
     @media (pointer: coarse), (hover: none), (max-width: 820px) {
@@ -1053,13 +1053,13 @@
       }
       .hint {
         bottom: auto;
-        top: max(116px, calc(env(safe-area-inset-top) + 104px));
+        top: max(136px, calc(env(safe-area-inset-top) + 124px));
         font-size: 10px;
         padding: 6px 12px;
         max-width: min(86vw, 348px);
       }
       #message {
-        top: max(150px, calc(env(safe-area-inset-top) + 138px));
+        top: max(170px, calc(env(safe-area-inset-top) + 158px));
       }
       #fishing-panel {
         bottom: max(154px, calc(env(safe-area-inset-bottom) + 144px));
@@ -1111,12 +1111,224 @@
       border-color: #b4e4cb;
     }
 
+    #visibility-btn {
+      pointer-events: auto;
+      padding: 5px 10px;
+      border: 1px solid #ffffffc4;
+      border-radius: 999px;
+      background: #f5fbfae6;
+      backdrop-filter: blur(10px);
+      color: #21464a;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .03em;
+      cursor: pointer;
+      white-space: nowrap;
+      touch-action: manipulation;
+    }
+    #visibility-btn.vis-solo { background: #f8eff0eb; border-color: #ebcbd0; color: #7a3e48; }
+    #visibility-btn.vis-invite { background: #eff8f4eb; border-color: #bfe4d3; color: #1e6248; }
+    #visibility-btn.vis-public { background: #edf6fceb; border-color: #bdddf0; color: #1c587a; }
+    #visibility-btn.visiting { background: #fff7e6eb; border-color: #eed49b; color: #7c5814; }
+
+    #home-island-btn {
+      display: none;
+      pointer-events: auto;
+      padding: 5px 10px;
+      border: 1px solid #b4e4cb;
+      border-radius: 999px;
+      background: #2d7770;
+      color: #ffffff;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .03em;
+      cursor: pointer;
+      white-space: nowrap;
+      touch-action: manipulation;
+      box-shadow: 0 4px 12px #1f5c5633;
+    }
+    #home-island-btn.visible { display: inline-flex; align-items: center; gap: 4px; }
+
+    .vis-options {
+      padding: 14px 16px 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .vis-option-btn {
+      width: 100%;
+      text-align: left;
+      padding: 11px 13px;
+      border-radius: 15px;
+      border: 1.5px solid #dbeae7;
+      background: #ffffff;
+      color: #214449;
+      cursor: pointer;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      transition: border-color .15s ease, background .15s ease, transform .1s ease;
+    }
+    .vis-option-btn:hover { background: #f5fbf9; }
+    .vis-option-btn.active {
+      border-color: #2d7770;
+      background: #ebf7f3;
+      box-shadow: 0 4px 14px #2d77701a;
+    }
+    .vis-option-icon { font-size: 18px; line-height: 1.1; flex-shrink: 0; }
+    .vis-option-title { font-size: 12.5px; font-weight: 850; }
+    .vis-option-desc { margin-top: 2px; font-size: 11px; color: #59777b; line-height: 1.4; }
+    .vis-invite-box {
+      margin: 10px 16px 16px;
+      padding: 11px 12px;
+      border-radius: 14px;
+      background: #f1f9f6;
+      border: 1px solid #d1e7df;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .vis-invite-box.hidden { display: none; }
+    #invite-link-text {
+      font-size: 11px;
+      color: #36595d;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+      flex: 1;
+      user-select: text;
+    }
+    #copy-invite-btn {
+      padding: 7px 12px;
+      border: 0;
+      border-radius: 999px;
+      background: #2d7770;
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    #island-closed-card {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      background: #173a3f5e;
+      backdrop-filter: blur(8px);
+      z-index: 12;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity .25s ease, visibility .25s ease;
+    }
+    #island-closed-card.open { opacity: 1; visibility: visible; pointer-events: auto; }
+    .closed-dialog {
+      width: min(360px, 100%);
+      padding: 26px 22px 22px;
+      border-radius: 26px;
+      background: #fcfffdf7;
+      border: 1.5px solid #ffffff;
+      box-shadow: 0 24px 70px #12333845;
+      text-align: center;
+      color: #214449;
+    }
+    .closed-icon {
+      width: 62px;
+      height: 62px;
+      margin: 0 auto 12px;
+      border-radius: 20px;
+      background: #f8e8ec;
+      display: grid;
+      place-items: center;
+      font-size: 28px;
+    }
+    .closed-dialog h3 { margin: 0 0 8px; font-size: 18px; font-weight: 850; }
+    .closed-dialog p { margin: 0 0 18px; font-size: 12.5px; color: #567478; line-height: 1.55; }
+    #closed-return-home-btn {
+      width: 100%;
+      padding: 13px 18px;
+      border: 0;
+      border-radius: 999px;
+      background: #2d7770;
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 8px 20px #2d777044;
+    }
+
+    #travel-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: center;
+      padding: 0 18px max(34px, calc(env(safe-area-inset-bottom) + 26px));
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity .3s ease, visibility .3s ease;
+    }
+    #travel-overlay.open { opacity: 1; visibility: visible; }
+    .travel-banner {
+      pointer-events: auto;
+      width: min(360px, 100%);
+      padding: 14px 16px;
+      border-radius: 20px;
+      background: #f9fffdeb;
+      border: 1.5px solid #ffffff;
+      box-shadow: 0 18px 46px #12333833;
+      backdrop-filter: blur(12px);
+      color: #214449;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .travel-info { min-width: 0; flex: 1; }
+    #travel-title { font-size: 13.5px; font-weight: 850; }
+    #travel-target { margin-top: 2px; font-size: 10px; font-weight: 750; color: #5b7b7f; letter-spacing: .06em; }
+    .travel-progress-track {
+      margin-top: 8px;
+      height: 5px;
+      border-radius: 999px;
+      background: #dbece9;
+      overflow: hidden;
+    }
+    #travel-progress-bar {
+      width: 0%;
+      height: 100%;
+      border-radius: 999px;
+      background: #2d7770;
+      transition: width .1s linear;
+    }
+    #travel-skip-btn {
+      padding: 8px 14px;
+      border: 1px solid #cce0dc;
+      border-radius: 999px;
+      background: #ffffff;
+      color: #2d5559;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      flex-shrink: 0;
+      touch-action: manipulation;
+    }
+
     @media (max-width: 540px) {
       .modal-grid { grid-template-columns: 1fr; }
       .status { font-size: 9.5px; padding: 6px 7px; }
       #online-btn { font-size: 9.5px; padding: 6px 7px; }
       #sound-btn { font-size: 10px; padding: 5px 6.5px; }
-      #fish-count, .hud-btn { font-size: 9.5px; padding: 5px 8px; }
+      #fish-count, .hud-btn, #visibility-btn, #home-island-btn { font-size: 9.5px; padding: 5px 8px; }
       .hud-row { flex-wrap: nowrap; gap: 4px; }
       .brand strong { font-size: 11px; letter-spacing: .14em; }
       .brand span { font-size: 9px; }
@@ -1144,6 +1356,10 @@
           <div id="fish-count">🐟 0</div>
           <button id="bag-btn" class="hud-btn" type="button">🎒 BAG 0</button>
           <button id="codex-btn" class="hud-btn" type="button">📖 CODEX 0/8</button>
+        </div>
+        <div class="hud-row">
+          <button id="visibility-btn" class="vis-invite" type="button" title="Island privacy &amp; invite">💌 친구 초대</button>
+          <button id="home-island-btn" type="button">⛵ 내 섬으로</button>
         </div>
       </div>
     </div>
@@ -1297,6 +1513,70 @@
           <button id="safety-report-btn" class="safety-mini-btn danger" style="flex: 1; padding: 10px;" type="button">Report</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Phase B: Island Visibility & Invite Modal -->
+  <div id="visibility-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="visibility-heading">
+    <div class="modal-dialog" style="width: min(390px, 100%);">
+      <div class="modal-header">
+        <div>
+          <h2 id="visibility-heading">🏝️ 섬 공개 범위</h2>
+          <div class="modal-summary" id="visibility-summary">내 섬 ID: isle-</div>
+        </div>
+        <button id="visibility-close-btn" class="modal-close" type="button" aria-label="Close Visibility">✕</button>
+      </div>
+      <div id="vis-options" class="vis-options">
+        <button class="vis-option-btn" data-vis="solo" type="button">
+          <span class="vis-option-icon">🔒</span>
+          <div>
+            <div class="vis-option-title">나만 홀로 (Solo)</div>
+            <div class="vis-option-desc">나만 섬에 머물 수 있어요. 다른 사람은 입장할 수 없어요.</div>
+          </div>
+        </button>
+        <button class="vis-option-btn active" data-vis="invite" type="button">
+          <span class="vis-option-icon">💌</span>
+          <div>
+            <div class="vis-option-title">친구 초대 (Invite)</div>
+            <div class="vis-option-desc">초대 링크를 아는 친구만 배를 타고 놀러 올 수 있어요.</div>
+          </div>
+        </button>
+        <button class="vis-option-btn" data-vis="public" type="button">
+          <span class="vis-option-icon">🌐</span>
+          <div>
+            <div class="vis-option-title">모두 오픈 (Public)</div>
+            <div class="vis-option-desc">누구나 섬에 들어와 함께 낚시하고 채팅할 수 있어요.</div>
+          </div>
+        </button>
+      </div>
+      <div id="vis-invite-box" class="vis-invite-box">
+        <span id="invite-link-text">https://little-island.ccrlcy.workers.dev/?isle=</span>
+        <button id="copy-invite-btn" type="button">🔗 링크 복사</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Phase B: Island Closed (Solo mode) Card -->
+  <div id="island-closed-card" role="dialog" aria-modal="true" aria-labelledby="closed-heading">
+    <div class="closed-dialog">
+      <div class="closed-icon">🔒</div>
+      <h3 id="closed-heading">잠시 혼자 쉬는 섬이에요</h3>
+      <p id="closed-desc">섬 주인이 '나만 홀로' 모드로 설정해 두었어요. 내 섬으로 돌아가서 낚시와 산책을 이어갈 수 있어요.</p>
+      <button id="closed-return-home-btn" type="button">⛵ 내 섬으로 돌아가기</button>
+    </div>
+  </div>
+
+  <!-- Phase B: Boat Travel Cutscene Overlay -->
+  <div id="travel-overlay" aria-live="polite">
+    <div class="travel-banner">
+      <div class="travel-info">
+        <div id="travel-title">⛵ 친구 섬으로 가는 중…</div>
+        <div id="travel-target">DESTINATION · isle-</div>
+        <div class="travel-progress-track">
+          <div id="travel-progress-bar"></div>
+        </div>
+      </div>
+      <button id="travel-skip-btn" type="button">Skip</button>
     </div>
   </div>
 

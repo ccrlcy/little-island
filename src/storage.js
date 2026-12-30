@@ -1,7 +1,69 @@
 import { ALL_ITEMS, ITEMS_BY_ID } from "./catalog.js";
 
 export const STORAGE_KEY = "little_island_save_v1";
+export const MY_ISLAND_ID_KEY = "my_island_id";
+export const MY_ISLAND_TOKEN_KEY = "my_island_owner_token";
+export const MY_ISLAND_VISIBILITY_KEY = "my_island_visibility";
 export const SCHEMA_VERSION = 1;
+
+function randomAlnum(len, alphabet = "abcdefghijklmnopqrstuvwxyz0123456789") {
+  let out = "";
+  const cryptoObj = typeof globalThis !== "undefined" ? globalThis.crypto : null;
+  if (cryptoObj?.getRandomValues) {
+    const bytes = new Uint8Array(len);
+    cryptoObj.getRandomValues(bytes);
+    for (let i = 0; i < len; i++) {
+      out += alphabet[bytes[i] % alphabet.length];
+    }
+    return out;
+  }
+  for (let i = 0; i < len; i++) {
+    out += alphabet[Math.floor(Math.random() * alphabet.length)];
+  }
+  return out;
+}
+
+export function sanitizeIslandId(raw) {
+  if (typeof raw !== "string") return "";
+  return raw.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32);
+}
+
+export function ensureMyIslandIdentity() {
+  let islandId = "";
+  let ownerToken = "";
+  let visibility = "invite";
+  try {
+    islandId = sanitizeIslandId(window.localStorage.getItem(MY_ISLAND_ID_KEY) || "");
+    if (!islandId) {
+      islandId = `isle-${randomAlnum(8)}`;
+      window.localStorage.setItem(MY_ISLAND_ID_KEY, islandId);
+    }
+    ownerToken = (window.localStorage.getItem(MY_ISLAND_TOKEN_KEY) || "")
+      .replace(/[^a-zA-Z0-9_-]/g, "")
+      .slice(0, 64);
+    if (!ownerToken || ownerToken.length < 12) {
+      ownerToken = `own_${randomAlnum(24, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")}`;
+      window.localStorage.setItem(MY_ISLAND_TOKEN_KEY, ownerToken);
+    }
+    const savedVis = window.localStorage.getItem(MY_ISLAND_VISIBILITY_KEY);
+    if (savedVis === "solo" || savedVis === "invite" || savedVis === "public") {
+      visibility = savedVis;
+    }
+  } catch {
+    islandId = islandId || `isle-${randomAlnum(8)}`;
+    ownerToken = ownerToken || `own_${randomAlnum(24)}`;
+  }
+  return { islandId, ownerToken, visibility };
+}
+
+export function saveMyIslandVisibility(visibility) {
+  if (visibility !== "solo" && visibility !== "invite" && visibility !== "public") return;
+  try {
+    window.localStorage.setItem(MY_ISLAND_VISIBILITY_KEY, visibility);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 function generateGuestId() {
   const rand = Math.random().toString(36).slice(2, 10);

@@ -332,7 +332,7 @@ export function createAvatarRig({ shirtColor = "#e9f1d5", nickname = "", showNam
   );
   hairCap.position.set(0, 0.455, -0.028);
   hairCap.scale.set(1.06, 0.99, 1.04);
-  hairCap.rotation.x = -0.22;
+  hairCap.rotation.x = -0.08;
   hairCap.castShadow = true;
   headGroup.add(hairCap);
 
