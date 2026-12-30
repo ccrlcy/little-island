@@ -146,9 +146,60 @@ function createSurfaceTexture({
   return tex;
 }
 
+function createPlankTexture({
+  baseHex,
+  seamHex,
+  grainHex,
+  rows = 6,
+  repeatX = 1,
+  repeatY = 1,
+  seed = 303
+}) {
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  const rng = createRng(seed);
+
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, size, size);
+
+  const rowH = size / rows;
+  for (let r = 0; r < rows; r++) {
+    const y = r * rowH;
+    ctx.fillStyle = grainHex;
+    ctx.globalAlpha = 0.08 + (r % 2) * 0.06;
+    ctx.fillRect(0, y, size, rowH);
+
+    // Subtle wood grain streaks
+    ctx.globalAlpha = 0.14;
+    for (let s = 0; s < 14; s++) {
+      const gx = rng() * size;
+      const gy = y + 3 + rng() * (rowH - 6);
+      ctx.fillRect(gx, gy, 18 + rng() * 44, 1.5);
+    }
+
+    // Plank seam
+    ctx.globalAlpha = 0.42;
+    ctx.fillStyle = seamHex;
+    ctx.fillRect(0, y, size, 2.5);
+  }
+  ctx.globalAlpha = 1;
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 export function buildIslandWorld(scene) {
   const rng = createRng(20261230);
   const solidCircles = [];
+  const swayTargets = [];
   const mat = (color, roughness = 0.92, extra = {}) =>
     new THREE.MeshStandardMaterial({ color, roughness, ...extra });
 
@@ -273,7 +324,7 @@ export function buildIslandWorld(scene) {
     foamRings.push({ mesh: foam, phase: i * Math.PI });
   }
 
-  // Procedural noise textures for natural sand, grass, and stepping stones
+  // Procedural noise & wood textures
   const sandTex = createSurfaceTexture({
     baseHex: "#edd8aa",
     speckColors: ["#e0c58e", "#f7e8c4", "#d6b984"],
@@ -297,6 +348,41 @@ export function buildIslandWorld(scene) {
     seed: 909,
     count: 900,
     streak: false
+  });
+  const barkTex = createSurfaceTexture({
+    baseHex: "#825c41",
+    speckColors: ["#674630", "#996f51", "#5c3d28"],
+    repeat: 2,
+    seed: 515,
+    count: 1400,
+    streak: true
+  });
+  const woodWallTex = createPlankTexture({
+    baseHex: "#f3e5c8",
+    seamHex: "#cbb48e",
+    grainHex: "#dec9a4",
+    rows: 8,
+    repeatX: 2,
+    repeatY: 1,
+    seed: 616
+  });
+  const roofTex = createPlankTexture({
+    baseHex: "#ca7552",
+    seamHex: "#9e5134",
+    grainHex: "#dc8a66",
+    rows: 10,
+    repeatX: 2,
+    repeatY: 2,
+    seed: 717
+  });
+  const pierWoodTex = createPlankTexture({
+    baseHex: "#c49668",
+    seamHex: "#8e6643",
+    grainHex: "#ab7e54",
+    rows: 4,
+    repeatX: 1,
+    repeatY: 1,
+    seed: 818
   });
 
   // Island terrain domes (sand + grass)
@@ -356,52 +442,156 @@ export function buildIslandWorld(scene) {
     return mesh;
   }
 
-  // Pine trees placed directly on terrain surface
-  function addTree(x, z, scale = 1) {
-    solidCircles.push({ x, z, r: 0.92 * scale, label: "tree" });
-    const g = new THREE.Group();
-    g.position.set(x, getIslandTerrainHeight(x, z) - 0.08, z);
-    g.scale.setScalar(scale);
-    scene.add(g);
+  const barkMat = new THREE.MeshStandardMaterial({ map: barkTex, roughness: 0.94 });
 
-    const trunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.22, 0.34, 2.1, 8),
-      mat("#8c6547")
-    );
-    trunk.position.y = 1.0;
-    trunk.castShadow = true;
-    trunk.receiveShadow = true;
-    g.add(trunk);
+  // 1-A. Coastal Palm Trees (curved segmented trunk + fan fronds + coconuts)
+  function addPalmTree(x, z, scale = 1, leanAngle = 0) {
+    solidCircles.push({ x, z, r: 0.78 * scale, label: "palm" });
+    const root = new THREE.Group();
+    root.position.set(x, getIslandTerrainHeight(x, z) - 0.08, z);
+    root.scale.setScalar(scale);
+    root.rotation.y = leanAngle;
+    scene.add(root);
 
-    const colors = ["#477e61", "#5b9369", "#6da476"];
-    for (let i = 0; i < 3; i++) {
-      const crown = new THREE.Mesh(
-        new THREE.ConeGeometry(1.55 - i * 0.2, 2.35, 8),
-        mat(colors[i])
+    let curY = 0;
+    let curZ = 0;
+    const segments = 5;
+    for (let i = 0; i < segments; i++) {
+      const rBottom = 0.25 - i * 0.026;
+      const rTop = 0.22 - i * 0.026;
+      const seg = new THREE.Mesh(
+        new THREE.CylinderGeometry(rTop, rBottom, 0.86, 8),
+        barkMat
       );
-      crown.position.y = 2.15 + i * 0.85;
-      crown.rotation.y = i * 0.65;
-      crown.castShadow = true;
-      crown.receiveShadow = true;
-      g.add(crown);
+      curY += 0.76;
+      curZ += i * 0.11;
+      seg.position.set(0, curY - 0.38, curZ);
+      seg.rotation.x = 0.07 + i * 0.045;
+      seg.castShadow = true;
+      seg.receiveShadow = true;
+      root.add(seg);
+    }
+
+    const crown = new THREE.Group();
+    crown.position.set(0, curY + 0.05, curZ + 0.18);
+    root.add(crown);
+    swayTargets.push({ group: crown, phase: x * 0.4 + z * 0.3, amp: 0.038 });
+
+    // Coconuts
+    const cocoMat = mat("#6c4932", 0.85);
+    for (let c = 0; c < 3; c++) {
+      const ca = (c / 3) * Math.PI * 2 + 0.4;
+      const coco = new THREE.Mesh(new THREE.SphereGeometry(0.17, 9, 8), cocoMat);
+      coco.position.set(Math.cos(ca) * 0.24, -0.14, Math.sin(ca) * 0.24);
+      coco.castShadow = true;
+      crown.add(coco);
+    }
+
+    // Arching palm fronds
+    const frondColors = ["#589b5e", "#69ab6c", "#4b8a53"];
+    const frondCount = 7;
+    for (let f = 0; f < frondCount; f++) {
+      const angle = (f / frondCount) * Math.PI * 2;
+      const frondGroup = new THREE.Group();
+      frondGroup.rotation.y = angle;
+      crown.add(frondGroup);
+
+      const fMat = mat(frondColors[f % frondColors.length], 0.82);
+      // Inner blade
+      const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.06, 1.25), fMat);
+      b1.position.set(0, 0.14, 0.68);
+      b1.rotation.x = -0.14;
+      b1.castShadow = true;
+      frondGroup.add(b1);
+
+      // Outer drooping tip
+      const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.05, 1.15), fMat);
+      b2.position.set(0, -0.02, 1.65);
+      b2.rotation.x = 0.28;
+      b2.castShadow = true;
+      frondGroup.add(b2);
     }
   }
 
-  [
-    [-15, -8, 1.15],
-    [-12, -13, 0.92],
-    [-18, -2, 0.92],
-    [-8.5, -14.2, 1.05],
-    [-18.2, 7.5, 1.08],
-    [-13.5, 12.2, 0.86],
-    [11.5, -12.8, 1.05],
-    [16.5, -7.8, 0.95],
-    [18.2, 2.8, 1.08],
-    [13.8, 11.4, 0.9],
-    [-4.5, 14.2, 0.86]
-  ].forEach(([x, z, s]) => addTree(x, z, s));
+  // 1-B. Rounded Multi-cluster Broadleaf Trees
+  function addBroadleafTree(x, z, scale = 1) {
+    solidCircles.push({ x, z, r: 0.92 * scale, label: "tree" });
+    const root = new THREE.Group();
+    root.position.set(x, getIslandTerrainHeight(x, z) - 0.08, z);
+    root.scale.setScalar(scale);
+    scene.add(root);
 
-  // Cozy Cottage with grounded stone foundation & porch bench
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.22, 0.36, 2.25, 8),
+      barkMat
+    );
+    trunk.position.y = 1.05;
+    trunk.castShadow = true;
+    trunk.receiveShadow = true;
+    root.add(trunk);
+
+    // Subtle side branches
+    for (const [bx, by, bz, rz] of [
+      [-0.36, 1.85, 0.08, 0.55],
+      [0.34, 1.95, -0.1, -0.5]
+    ]) {
+      const branch = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.13, 0.95, 6),
+        barkMat
+      );
+      branch.position.set(bx, by, bz);
+      branch.rotation.z = rz;
+      branch.castShadow = true;
+      root.add(branch);
+    }
+
+    const crown = new THREE.Group();
+    crown.position.y = 2.65;
+    root.add(crown);
+    swayTargets.push({ group: crown, phase: x * 0.35 - z * 0.25, amp: 0.022 });
+
+    const leafPalette = ["#538f5e", "#66a36c", "#74b175", "#488154"];
+    const clusters = [
+      [0, 0.65, 0, 1.25],
+      [-0.78, 0.12, 0.42, 0.98],
+      [0.82, 0.16, 0.35, 0.95],
+      [-0.3, 0.18, -0.78, 0.96],
+      [0.42, 0.28, -0.65, 0.92],
+      [0, 1.28, 0.1, 0.88]
+    ];
+    clusters.forEach(([cx, cy, cz, cr], idx) => {
+      const puff = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(cr, 1),
+        mat(leafPalette[idx % leafPalette.length], 0.88)
+      );
+      puff.position.set(cx, cy, cz);
+      puff.scale.y = 0.86;
+      puff.castShadow = true;
+      puff.receiveShadow = true;
+      crown.add(puff);
+    });
+  }
+
+  // Inland broadleaf trees
+  [
+    [-15, -8, 1.12],
+    [-12, -13, 0.94],
+    [-18, -2, 0.94],
+    [-8.5, -14.2, 1.05],
+    [11.2, -12.6, 1.02],
+    [16.8, -7.2, 0.92]
+  ].forEach(([x, z, s]) => addBroadleafTree(x, z, s));
+
+  // Coastal palm trees facing the shore
+  [
+    [-18.2, 7.5, 1.05, 1.1],
+    [-13.5, 12.2, 0.92, 0.55],
+    [18.2, 2.8, 1.04, -1.35],
+    [13.8, 11.4, 0.95, -0.55],
+    [-4.5, 14.2, 0.9, 0.2]
+  ].forEach(([x, z, s, lean]) => addPalmTree(x, z, s, lean));
+
+  // 2. Remodeled Cozy Cottage + Timber Trim + Lattice Windows + Porch & Props
   const cottageX = -6.0;
   const cottageZ = -3.2;
   const cottageBaseY = getIslandTerrainHeight(cottageX, cottageZ) - 0.14;
@@ -410,30 +600,81 @@ export function buildIslandWorld(scene) {
   scene.add(cottage);
   solidCircles.push({ x: cottageX, z: cottageZ, r: 3.25, label: "cottage" });
 
-  box(cottage, [5.6, 0.7, 4.6], [0, -0.15, 0], mat("#a8b2ab"), false);
-  box(cottage, [5.2, 3.3, 4.2], [0, 1.75, 0], mat("#f4e8cd"));
+  // Stone foundation plinth
+  box(cottage, [5.7, 0.72, 4.7], [0, -0.14, 0], mat("#9aa59e", 0.95), false);
+  // Wood plank walls
+  const wallMat = new THREE.MeshStandardMaterial({ map: woodWallTex, roughness: 0.88 });
+  box(cottage, [5.2, 3.3, 4.2], [0, 1.75, 0], wallMat);
 
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(4.15, 2.45, 4), mat("#c97957"));
-  roof.position.y = 4.55;
+  // Corner timber beams
+  const trimMat = mat("#7b5740", 0.9);
+  for (const tx of [-2.58, 2.58]) {
+    for (const tz of [-2.08, 2.08]) {
+      box(cottage, [0.22, 3.35, 0.22], [tx, 1.76, tz], trimMat);
+    }
+  }
+
+  // Terracotta-shingle roof with overhanging eaves
+  const roofMat = new THREE.MeshStandardMaterial({ map: roofTex, roughness: 0.86 });
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(4.35, 2.55, 4), roofMat);
+  roof.position.y = 4.6;
   roof.rotation.y = Math.PI / 4;
   roof.castShadow = true;
+  roof.receiveShadow = true;
   cottage.add(roof);
 
-  box(cottage, [0.65, 1.4, 0.65], [1.4, 4.7, -0.8], mat("#b06a4f"));
-  box(cottage, [1.1, 2.1, 0.16], [0, 1.15, 2.14], mat("#7b5948"));
-  box(cottage, [1.6, 0.24, 0.85], [0, 0.12, 2.55], mat("#cbbba0"), false);
-  box(
-    cottage,
-    [0.85, 0.9, 0.12],
-    [-1.45, 2.1, 2.16],
-    mat("#ffe7a8", 0.4, { emissive: "#ffd27d", emissiveIntensity: 0.35 })
+  // Chimney with stone cap
+  box(cottage, [0.68, 1.55, 0.68], [1.45, 4.72, -0.82], mat("#b0684d"));
+  box(cottage, [0.84, 0.18, 0.84], [1.45, 5.52, -0.82], mat("#8d948f"));
+
+  // Wooden front door + frame + brass knob + two-step porch
+  box(cottage, [1.28, 2.22, 0.18], [0, 1.2, 2.12], trimMat);
+  box(cottage, [1.04, 2.08, 0.18], [0, 1.14, 2.16], mat("#8a5f46"));
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), mat("#e5be67", 0.35));
+  knob.position.set(0.36, 1.12, 2.28);
+  cottage.add(knob);
+  box(cottage, [1.85, 0.22, 0.95], [0, 0.1, 2.58], mat("#c5b498"), false);
+  box(cottage, [1.55, 0.18, 0.52], [0, 0.28, 2.36], mat("#d3c4a9"), false);
+
+  // Glowing lattice windows & flower window-boxes
+  const glassMat = mat("#ffe8ad", 0.35, { emissive: "#ffd27a", emissiveIntensity: 0.42 });
+  for (const wx of [-1.48, 1.48]) {
+    box(cottage, [0.98, 1.02, 0.14], [wx, 2.1, 2.14], trimMat);
+    box(cottage, [0.82, 0.86, 0.16], [wx, 2.1, 2.16], glassMat, false);
+    // Cross lattice bars
+    box(cottage, [0.06, 0.88, 0.18], [wx, 2.1, 2.18], trimMat, false);
+    box(cottage, [0.84, 0.06, 0.18], [wx, 2.1, 2.18], trimMat, false);
+    // Window flower box
+    box(cottage, [0.94, 0.22, 0.28], [wx, 1.48, 2.26], mat("#8c6244"));
+    box(cottage, [0.84, 0.14, 0.2], [wx, 1.62, 2.26], mat("#659b5e"), false);
+  }
+
+  // Small picket fence along the cottage's side garden + barrel + mailbox (all kept within cottage collision)
+  for (let i = 0; i < 4; i++) {
+    const fz = -1.6 + i * 0.72;
+    box(cottage, [0.1, 0.75, 0.12], [-2.95, 0.55, fz], mat("#e7dbc2"));
+  }
+  box(cottage, [0.08, 0.08, 2.35], [-2.95, 0.72, -0.52], mat("#e7dbc2"));
+
+  // Cozy wooden barrel beside cottage corner
+  const barrel = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.36, 0.32, 0.78, 10),
+    mat("#9e724d")
   );
-  box(
-    cottage,
-    [0.85, 0.9, 0.12],
-    [1.45, 2.1, 2.16],
-    mat("#ffe7a8", 0.4, { emissive: "#ffd27d", emissiveIntensity: 0.35 })
+  barrel.position.set(2.92, 0.58, 1.45);
+  barrel.castShadow = true;
+  cottage.add(barrel);
+  const hoop = new THREE.Mesh(
+    new THREE.TorusGeometry(0.35, 0.025, 6, 14),
+    mat("#525c5e", 0.6)
   );
+  hoop.rotation.x = Math.PI / 2;
+  hoop.position.set(2.92, 0.76, 1.45);
+  cottage.add(hoop);
+
+  // Cute cottage mailbox
+  box(cottage, [0.1, 0.88, 0.1], [2.15, 0.56, 2.48], trimMat);
+  box(cottage, [0.36, 0.28, 0.5], [2.15, 1.08, 2.48], mat("#d46653"));
 
   // Cozy wooden bench outside the cottage
   const bench = new THREE.Group();
@@ -448,57 +689,174 @@ export function buildIslandWorld(scene) {
   box(bench, [0.12, 0.44, 0.46], [0.62, 0.22, 0], mat("#8c6547"));
   solidCircles.push({ x: benchX, z: benchZ, r: 0.72, label: "bench" });
 
-  // Wooden Fishing Pier extending cleanly from the beach out over the ocean
+  // 3. Remodeled Wooden Fishing Pier (plank gaps, under-beams, rope-wrapped posts, warm lantern)
   const { pier } = ISLAND_CONFIG;
   const pierGroup = new THREE.Group();
   pierGroup.position.set(pier.x, pier.deckY, pier.startZ);
   scene.add(pierGroup);
 
-  const plankCount = 9;
-  const plankSpacing = 1.12;
+  const pierPlankMat = new THREE.MeshStandardMaterial({ map: pierWoodTex, roughness: 0.88 });
+  const beamMat = mat("#74523a", 0.94);
+
+  // Longitudinal under-beams visible through plank gaps
+  for (const bx of [-1.55, 0, 1.55]) {
+    box(pierGroup, [0.22, 0.2, 10.2], [bx, -0.22, 5.1], beamMat);
+  }
+
+  // Individual spaced wooden planks
+  const plankCount = 14;
+  const plankSpacing = 0.73;
   for (let i = 0; i < plankCount; i++) {
     box(
       pierGroup,
-      [pier.halfWidth * 2, 0.18, 1.02],
-      [0, -0.09, 0.5 + i * plankSpacing],
-      mat(i % 2 ? "#b78b61" : "#c89d6f")
+      [pier.halfWidth * 2, 0.15, 0.61],
+      [0, -0.075, 0.35 + i * plankSpacing],
+      pierPlankMat
     );
   }
-  for (const px of [-1.85, 1.85]) {
-    for (const pz of [0.5, 3.8, 7.1, 9.6]) {
+
+  // Support posts with coiled rope rings
+  const ropeMat = mat("#dfd0aa", 0.9);
+  for (const px of [-1.9, 1.9]) {
+    for (const pz of [0.5, 3.8, 7.1, 9.75]) {
       const post = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.15, 0.16, 2.2, 8),
-        mat("#876246")
+        new THREE.CylinderGeometry(0.16, 0.17, 2.35, 8),
+        mat("#835e42")
       );
-      post.position.set(px, -0.82, pz);
+      post.position.set(px, -0.72, pz);
       post.castShadow = true;
       pierGroup.add(post);
+
+      // Rope coils around upper post
+      for (let r = 0; r < 2; r++) {
+        const rope = new THREE.Mesh(new THREE.TorusGeometry(0.175, 0.032, 6, 14), ropeMat);
+        rope.rotation.x = Math.PI / 2;
+        rope.position.set(px, 0.28 + r * 0.07, pz);
+        pierGroup.add(rope);
+      }
     }
   }
+
+  // Pier lantern post + bracket + glowing lantern + 1 soft warm PointLight
   const lanternPost = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.11, 0.13, 1.75, 8),
-    mat("#7d5a3f")
+    new THREE.CylinderGeometry(0.11, 0.13, 2.05, 8),
+    mat("#735139")
   );
-  lanternPost.position.set(-1.82, 0.85, 9.55);
+  lanternPost.position.set(-1.9, 0.95, 9.75);
   lanternPost.castShadow = true;
   pierGroup.add(lanternPost);
 
+  box(pierGroup, [0.48, 0.09, 0.09], [-1.68, 1.92, 9.75], mat("#735139"));
+  box(pierGroup, [0.28, 0.08, 0.28], [-1.5, 1.82, 9.75], mat("#3d4a4c"));
   const lanternLamp = new THREE.Mesh(
-    new THREE.SphereGeometry(0.22, 12, 10),
-    mat("#fff0ba", 0.3, { emissive: "#ffcf70", emissiveIntensity: 0.7 })
+    new THREE.SphereGeometry(0.19, 12, 10),
+    mat("#fff2c2", 0.25, { emissive: "#ffd16e", emissiveIntensity: 0.95 })
   );
-  lanternLamp.position.set(-1.82, 1.8, 9.55);
+  lanternLamp.position.set(-1.5, 1.66, 9.75);
   pierGroup.add(lanternLamp);
 
-  box(pierGroup, [0.65, 0.44, 0.5], [1.62, 0.22, 9.4], mat("#a57850"));
+  const pierLight = new THREE.PointLight("#ffd68a", 2.0, 9.5, 1.6);
+  pierLight.position.set(-1.5, 1.62, 9.75);
+  pierGroup.add(pierLight);
 
-  // Coastal & hillside rocks
+  // Tackle crate + deck rope coil
+  box(pierGroup, [0.68, 0.44, 0.5], [1.55, 0.22, 9.4], mat("#a57850"));
+  const deckRope = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.045, 7, 16), ropeMat);
+  deckRope.rotation.x = Math.PI / 2;
+  deckRope.position.set(1.52, 0.05, 8.75);
+  pierGroup.add(deckRope);
+
+  // 4. Hillside Red-and-White Lighthouse Landmark (northeast rocky rise)
+  const lhX = 15.6;
+  const lhZ = -12.0;
+  const lhBaseY = getIslandTerrainHeight(lhX, lhZ) - 0.16;
+  const lighthouse = new THREE.Group();
+  lighthouse.position.set(lhX, lhBaseY, lhZ);
+  scene.add(lighthouse);
+  solidCircles.push({ x: lhX, z: lhZ, r: 2.05, label: "lighthouse" });
+
+  // Coastal rocky plinth under lighthouse
+  const lhRockOffsets = [
+    [0, 0.25, 0, 1.9, 0.55],
+    [-1.15, 0.12, 0.75, 1.05, 0.6],
+    [1.15, 0.12, -0.65, 1.0, 0.58],
+    [0.6, 0.1, 1.1, 0.9, 0.5]
+  ];
+  for (const [rx, ry, rz, rr, rsy] of lhRockOffsets) {
+    const rMesh = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(rr, 0),
+      mat("#8b9f99", 0.94)
+    );
+    rMesh.position.set(rx, ry, rz);
+    rMesh.scale.y = rsy;
+    rMesh.castShadow = true;
+    rMesh.receiveShadow = true;
+    lighthouse.add(rMesh);
+  }
+
+  // Alternating white & red striped tapered tower
+  const lhStripes = [
+    { y: 1.15, h: 1.5, rb: 1.08, rt: 0.94, color: "#f6f2e8" },
+    { y: 2.65, h: 1.5, rb: 0.94, rt: 0.80, color: "#d85b4b" },
+    { y: 4.15, h: 1.5, rb: 0.80, rt: 0.68, color: "#f6f2e8" },
+    { y: 5.55, h: 1.3, rb: 0.68, rt: 0.58, color: "#d85b4b" }
+  ];
+  for (const st of lhStripes) {
+    const cyl = new THREE.Mesh(
+      new THREE.CylinderGeometry(st.rt, st.rb, st.h, 14),
+      mat(st.color, 0.86)
+    );
+    cyl.position.y = st.y;
+    cyl.castShadow = true;
+    cyl.receiveShadow = true;
+    lighthouse.add(cyl);
+  }
+
+  // Gallery deck + dark railing posts
+  const gallery = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.84, 0.72, 0.22, 14),
+    mat("#3b4a4d", 0.75)
+  );
+  gallery.position.y = 6.28;
+  gallery.castShadow = true;
+  lighthouse.add(gallery);
+
+  for (let p = 0; p < 8; p++) {
+    const pa = (p / 8) * Math.PI * 2;
+    const railPost = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.03, 0.03, 0.42, 6),
+      mat("#2e3b3d")
+    );
+    railPost.position.set(Math.cos(pa) * 0.78, 6.56, Math.sin(pa) * 0.78);
+    lighthouse.add(railPost);
+  }
+
+  // Glowing lantern room + 1 soft beacon PointLight + red cap roof
+  const lanternRoom = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.46, 0.48, 0.86, 12),
+    mat("#fff0ba", 0.2, { emissive: "#ffe088", emissiveIntensity: 0.95 })
+  );
+  lanternRoom.position.y = 6.82;
+  lighthouse.add(lanternRoom);
+
+  const lhLight = new THREE.PointLight("#ffe49e", 1.8, 13, 1.5);
+  lhLight.position.set(0, 6.85, 0);
+  lighthouse.add(lhLight);
+
+  const lhCap = new THREE.Mesh(
+    new THREE.ConeGeometry(0.68, 0.85, 14),
+    mat("#c94c3d", 0.78)
+  );
+  lhCap.position.y = 7.62;
+  lhCap.castShadow = true;
+  lighthouse.add(lhCap);
+
+  // Coastal & hillside rocks (excluding lighthouse outcrop)
   const rockCoords = [
     [-21.0, -3.5, 1.15],
     [-19.6, 3.2, 0.92],
     [-16.8, 10.6, 1.05],
-    [19.8, -3.0, 1.1],
-    [15.6, -12.4, 0.88]
+    [19.8, -3.0, 1.1]
   ];
   for (const [rx, rz, rScale] of rockCoords) {
     const rock = new THREE.Mesh(
@@ -804,6 +1162,11 @@ export function buildIslandWorld(scene) {
       }
       const s = 1 + Math.sin(time * 2.5 + i) * 0.07;
       mesh.scale.set(s, s, 1);
+    }
+
+    for (const { group, phase, amp } of swayTargets) {
+      group.rotation.z = Math.sin(time * 1.35 + phase) * amp;
+      group.rotation.x = Math.cos(time * 1.05 + phase * 0.7) * amp * 0.7;
     }
 
     for (let i = 0; i < clouds.length; i++) {
