@@ -14,10 +14,9 @@ import {
 const store = createGameStore();
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color("#a9d9dc");
-scene.fog = new THREE.Fog("#a9d9dc", 58, 132);
+scene.fog = new THREE.FogExp2("#d9ece8", 0.0068);
 
-const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.1, 240);
+const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.1, 260);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.8));
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -25,20 +24,21 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.1;
+renderer.toneMappingExposure = 1.08;
 document.body.prepend(renderer.domElement);
 
-// Warm daylight & soft sky fill
-scene.add(new THREE.HemisphereLight("#ecffff", "#587e64", 2.05));
-const sun = new THREE.DirectionalLight("#fff2d6", 2.45);
+// Warm sunlit daylight & soft grass bounce fill
+scene.add(new THREE.HemisphereLight("#eaf8ff", "#6e9163", 1.85));
+const sun = new THREE.DirectionalLight("#fff0cf", 2.55);
 sun.position.set(-28, 42, 18);
 sun.castShadow = true;
-sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.mapSize.set(1536, 1536);
 sun.shadow.camera.left = -42;
 sun.shadow.camera.right = 42;
 sun.shadow.camera.top = 42;
 sun.shadow.camera.bottom = -42;
-sun.shadow.bias = -0.0005;
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.03;
 scene.add(sun);
 
 const {
@@ -506,6 +506,7 @@ function pushChatEntry(entry) {
 function setChatDrawerOpen(open) {
   chatDrawer.classList.toggle("open", open);
   chatToggleBtn.classList.toggle("hidden", open);
+  document.body.classList.toggle("chat-open", open);
   if (open) {
     unreadChatCount = 0;
     chatUnreadBadge.classList.remove("show");

@@ -100,42 +100,229 @@ export function constrainToWalkableArea(position, prevPosition) {
   }
 }
 
+function createSurfaceTexture({
+  baseHex,
+  speckColors,
+  repeat = 8,
+  seed = 101,
+  count = 2200,
+  streak = false
+}) {
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  const rng = createRng(seed);
+
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < count; i++) {
+    const x = rng() * size;
+    const y = rng() * size;
+    const color = speckColors[Math.floor(rng() * speckColors.length)];
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.16 + rng() * 0.24;
+    if (streak) {
+      const w = 1.2 + rng() * 1.6;
+      const h = 3.5 + rng() * 5.0;
+      ctx.fillRect(x, y, w, h);
+    } else {
+      const r = 0.9 + rng() * 2.2;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeat, repeat);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 export function buildIslandWorld(scene) {
   const rng = createRng(20261230);
   const solidCircles = [];
   const mat = (color, roughness = 0.92, extra = {}) =>
     new THREE.MeshStandardMaterial({ color, roughness, ...extra });
 
-  // Ocean
-  const waterMat = new THREE.MeshStandardMaterial({
-    color: "#52b6c2",
-    roughness: 0.28,
-    metalness: 0.08
+  // Procedural Sky Dome (zenith sky blue -> warm sunlit ivory/peach horizon)
+  const skyGeo = new THREE.SphereGeometry(185, 32, 20);
+  const skyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      uTopColor: { value: new THREE.Color("#63b8e6") },
+      uMidColor: { value: new THREE.Color("#a8dced") },
+      uHorizonColor: { value: new THREE.Color("#f7edda") }
+    },
+    vertexShader: `
+      varying vec3 vWorldPos;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uTopColor;
+      uniform vec3 uMidColor;
+      uniform vec3 uHorizonColor;
+      varying vec3 vWorldPos;
+      void main() {
+        float h = clamp(normalize(vWorldPos).y, 0.0, 1.0);
+        vec3 col = mix(uHorizonColor, uMidColor, smoothstep(0.0, 0.28, h));
+        col = mix(col, uTopColor, smoothstep(0.22, 0.85, h));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `
   });
-  const water = new THREE.Mesh(new THREE.CircleGeometry(120, 96), waterMat);
+  const skyDome = new THREE.Mesh(skyGeo, skyMat);
+  scene.add(skyDome);
+
+  // Custom Shader Ocean (shallow turquoise -> deep teal + gentle ripples + sun sparkles)
+  const waterMat = new THREE.ShaderMaterial({
+    transparent: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uShallowColor: { value: new THREE.Color("#6ad5d8") },
+      uMidColor: { value: new THREE.Color("#369fb5") },
+      uDeepColor: { value: new THREE.Color("#1d6a87") },
+      uSunDir: { value: new THREE.Vector3(-28, 42, 18).normalize() },
+      uFogColor: { value: new THREE.Color("#d9ece8") },
+      uFogDensity: { value: 0.0068 }
+    },
+    vertexShader: `
+      uniform float uTime;
+      varying vec3 vWorldPos;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        float dist = length(wp.xz);
+        float swell = sin(wp.x * 0.22 + uTime * 1.15) * cos(wp.z * 0.19 + uTime * 0.95) * 0.045;
+        wp.y += swell * smoothstep(22.0, 42.0, dist);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uShallowColor;
+      uniform vec3 uMidColor;
+      uniform vec3 uDeepColor;
+      uniform vec3 uSunDir;
+      uniform vec3 uFogColor;
+      uniform float uFogDensity;
+      varying vec3 vWorldPos;
+
+      void main() {
+        float shoreDist = length(vWorldPos.xz / vec2(27.5, 22.5));
+        vec3 baseCol = mix(uShallowColor, uMidColor, smoothstep(0.95, 1.75, shoreDist));
+        baseCol = mix(baseCol, uDeepColor, smoothstep(1.65, 3.6, shoreDist));
+
+        // Subtle dual-wave ripple normal
+        float w1 = sin(vWorldPos.x * 0.72 + uTime * 1.4 + vWorldPos.z * 0.35);
+        float w2 = cos(vWorldPos.z * 0.85 - uTime * 1.1 + vWorldPos.x * 0.25);
+        vec3 n = normalize(vec3(w1 * 0.085, 1.0, w2 * 0.085));
+
+        vec3 viewDir = normalize(cameraPosition - vWorldPos);
+        vec3 halfVec = normalize(uSunDir + viewDir);
+        float spec = pow(max(dot(n, halfVec), 0.0), 84.0);
+        float shimmer = pow(max(dot(n, halfVec), 0.0), 18.0) * 0.14;
+
+        // Subtle Fresnel sky reflection
+        float fresnel = pow(1.0 - max(dot(viewDir, n), 0.0), 3.0) * 0.22;
+        vec3 col = baseCol + vec3(0.88, 0.96, 1.0) * fresnel + vec3(1.0, 0.97, 0.84) * (spec * 0.85 + shimmer);
+
+        // Exponential distance fog matching scene.fog
+        float camDist = length(cameraPosition - vWorldPos);
+        float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * camDist * camDist);
+        col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `
+  });
+  const waterGeo = new THREE.CircleGeometry(155, 96);
+  const water = new THREE.Mesh(waterGeo, waterMat);
   water.rotation.x = -Math.PI / 2;
   water.position.y = ISLAND_CONFIG.waterLevel;
-  water.receiveShadow = true;
   scene.add(water);
+
+  // Two-layer breathing shoreline foam rings around the elliptical beach
+  const foamRings = [];
+  for (let i = 0; i < 2; i++) {
+    const foamMat = new THREE.MeshBasicMaterial({
+      color: "#ffffff",
+      transparent: true,
+      opacity: 0.35,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const foam = new THREE.Mesh(new THREE.RingGeometry(0.955, 1.005, 72), foamMat);
+    foam.rotation.x = -Math.PI / 2;
+    foam.position.y = ISLAND_CONFIG.waterLevel + 0.03 + i * 0.005;
+    foam.scale.set(27.2, 22.3, 1);
+    scene.add(foam);
+    foamRings.push({ mesh: foam, phase: i * Math.PI });
+  }
+
+  // Procedural noise textures for natural sand, grass, and stepping stones
+  const sandTex = createSurfaceTexture({
+    baseHex: "#edd8aa",
+    speckColors: ["#e0c58e", "#f7e8c4", "#d6b984"],
+    repeat: 10,
+    seed: 404,
+    count: 2600,
+    streak: false
+  });
+  const grassTex = createSurfaceTexture({
+    baseHex: "#7fad73",
+    speckColors: ["#68965d", "#8ebe7f", "#9dcc88", "#5d8755"],
+    repeat: 9,
+    seed: 707,
+    count: 2800,
+    streak: true
+  });
+  const stoneTex = createSurfaceTexture({
+    baseHex: "#d7c8a5",
+    speckColors: ["#c3b28e", "#e6dac0"],
+    repeat: 2,
+    seed: 909,
+    count: 900,
+    streak: false
+  });
 
   // Island terrain domes (sand + grass)
   const island = new THREE.Group();
   scene.add(island);
 
-  const sand = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), mat("#ead6a7", 0.96));
+  const sand = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 64, 32),
+    new THREE.MeshStandardMaterial({ map: sandTex, roughness: 0.94 })
+  );
   sand.scale.set(...ISLAND_CONFIG.sandScale);
   sand.position.y = ISLAND_CONFIG.sandY;
   sand.receiveShadow = true;
   island.add(sand);
 
-  const grass = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), mat("#82ae76", 0.94));
+  const grass = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 64, 32),
+    new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.92 })
+  );
   grass.scale.set(...ISLAND_CONFIG.grassScale);
   grass.position.y = ISLAND_CONFIG.grassY;
   grass.receiveShadow = true;
   island.add(grass);
 
   // Stepping-stone footpath from cottage plaza toward the pier
-  const stoneMat = mat("#d7c8a5", 0.9);
+  const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.88 });
   const pathPoints = [
     [-3.8, 0.8],
     [-2.1, 2.4],
@@ -620,26 +807,41 @@ export function buildIslandWorld(scene) {
     }
 
     for (let i = 0; i < clouds.length; i++) {
-      clouds[i].position.x += dt * (0.22 + (i % 3) * 0.08);
-      if (clouds[i].position.x > 58) clouds[i].position.x = -58;
+      clouds[i].position.x += dt * (0.24 + (i % 3) * 0.08);
+      if (clouds[i].position.x > 72) clouds[i].position.x = -72;
     }
 
-    water.position.y = ISLAND_CONFIG.waterLevel + Math.sin(time * 0.85) * 0.03;
+    waterMat.uniforms.uTime.value = time;
+    water.position.y = ISLAND_CONFIG.waterLevel + Math.sin(time * 0.85) * 0.02;
+
+    for (const { mesh, phase } of foamRings) {
+      const cycle = (Math.sin(time * 0.95 + phase) + 1) * 0.5;
+      const sx = 27.1 + cycle * 1.15;
+      const sz = 22.2 + cycle * 0.95;
+      mesh.scale.set(sx, sz, 1);
+      mesh.material.opacity = 0.08 + (1 - cycle) * 0.36;
+    }
   }
 
-  // Soft drifting sky clouds
+  // Soft fluffy low-poly cloud clusters
   const clouds = [];
-  for (let i = 0; i < 9; i++) {
+  const cloudMat = mat("#fffdf7", 0.95);
+  for (let i = 0; i < 10; i++) {
     const cloud = new THREE.Group();
-    cloud.position.set(-40 + i * 10.5, 19 + (i % 3) * 3.5, -34 - (i % 2) * 16);
+    cloud.position.set(-54 + i * 13.5, 21 + (i % 3) * 3.8, -42 - (i % 2) * 18);
+    cloud.scale.setScalar(0.9 + (i % 3) * 0.16);
     scene.add(cloud);
-    for (let j = 0; j < 4; j++) {
-      const puff = new THREE.Mesh(
-        new THREE.SphereGeometry(2.2 + (j % 2) * 0.7, 10, 8),
-        mat("#f6ffff", 1)
-      );
-      puff.position.set(j * 2.1, Math.sin(j) * 0.45, 0);
-      puff.scale.y = 0.64;
+
+    const puffs = [
+      [-1.8, -0.1, 0.2, 1.75],
+      [0, 0.45, 0, 2.35],
+      [1.85, 0.05, -0.15, 1.9],
+      [3.1, -0.25, 0.1, 1.45]
+    ];
+    for (const [px, py, pz, r] of puffs) {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 9), cloudMat);
+      puff.position.set(px, py, pz);
+      puff.scale.y = 0.68;
       cloud.add(puff);
     }
     clouds.push(cloud);

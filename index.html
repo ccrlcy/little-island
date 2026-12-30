@@ -1057,6 +1057,33 @@
         bottom: max(154px, calc(env(safe-area-inset-bottom) + 144px));
       }
     }
+    body.chat-open #look-hint { opacity: 0; pointer-events: none; }
+
+    @media (max-width: 680px) {
+      #chat-drawer {
+        width: min(320px, calc(100vw - 24px));
+        left: max(12px, env(safe-area-inset-left));
+        bottom: max(132px, calc(env(safe-area-inset-bottom) + 124px));
+        border-radius: 16px;
+        background: #f8fffcd9;
+      }
+      .chat-header { padding: 6px 10px 5px; }
+      #chat-close-btn { width: 22px; height: 22px; font-size: 11px; }
+      #chat-messages {
+        max-height: 68px;
+        min-height: 36px;
+        padding: 5px 8px;
+        gap: 4px;
+      }
+      .chat-empty { padding: 8px 4px; font-size: 10.5px; }
+      .chat-line { font-size: 11px; padding: 3px 7px; }
+      #emote-bar { padding: 4px 8px; gap: 5px; }
+      .emote-btn { padding: 3px 0; font-size: 13px; border-radius: 8px; }
+      #chat-form { padding: 5px 8px 7px; gap: 5px; }
+      #chat-input { padding: 6px 10px; font-size: 11px; }
+      #chat-send-btn { padding: 6px 11px; font-size: 10.5px; }
+    }
+
     @media (max-width: 540px) {
       .modal-grid { grid-template-columns: 1fr; }
       .status { font-size: 9.5px; padding: 6px 8px; }
@@ -1066,7 +1093,6 @@
       .brand strong { font-size: 11px; letter-spacing: .15em; }
       .brand span { font-size: 9px; }
       #stick-base { width: 102px; height: 102px; }
-      #chat-messages { max-height: 112px; }
     }
   </style>
   <script type="importmap">
