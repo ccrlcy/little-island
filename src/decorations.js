@@ -106,9 +106,9 @@ export function createDecorSystem({ scene }) {
   {
     const c = WORLD_ANCHORS.cottage;
     const baseY = getIslandTerrainHeight(c.x, c.z) + c.baseYOffset;
-    const px = c.x + 0.9;
-    const py = baseY + 2.62;
-    const pz = c.z + 2.28;
+    const px = c.x - 1.08;
+    const py = baseY + 2.22;
+    const pz = c.z + c.frontZ + 0.04;
     const variants = { amber: { glow: "#ffb347", glass: "#ffe2a8" }, seafoam: { glow: "#3fd6c0", glass: "#c8f6ee" } };
     for (const [optionId, v] of Object.entries(variants)) {
       const g = new THREE.Group();
@@ -359,9 +359,9 @@ export function createDecorSystem({ scene }) {
   {
     const c = WORLD_ANCHORS.cottage;
     const baseY = getIslandTerrainHeight(c.x, c.z) + c.baseYOffset;
-    const wx = c.x;
-    const wy = baseY + 1.82;
-    const wz = c.z + 2.28;
+    const wx = c.x + c.doorX;
+    const wy = baseY + 1.52;
+    const wz = c.z + c.frontZ + 0.08;
     const ringMat = stdMat("#4f8f57", 0.86);
 
     function buildWreath(decorFn) {

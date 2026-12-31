@@ -55,6 +55,14 @@ Four private little islands to belong to, five slow-living activities, and a han
 - Changes appear live in 3D for the owner and visitors; offline/solo edits are stored in `localStorage` and pushed when the owner reconnects
 - `THREE.PointLight` count stays at **2** (all new decorations/steam use emissive/basic materials)
 
+## Visual rebuild — CC0 stylized GLB diorama (2026-12-31)
+- **Free CC0 assets only** (Quaternius, CC0-1.0): 22 lightweight `.glb` models in `assets/models/` (≈1.6 MB total) — leaf-cluster broadleaf trees, curved palms, berries/bushes, terracotta shoreline rocks, grass tufts & wildflowers (instanced), lilies, a timber-frame terracotta-shingle cottage (`House_1`, recolored), thick-plank rope pier (`Dock_Long`) and a wooden rowboat (`Boat`). Full provenance & license table: **`CREDITS.md`**.
+- **Ocean shader**: vivid emerald-turquoise shallow-water glow hugging the shoreline → cerulean → cobalt deep water, multi-directional organic ripples, caustics shimmer, Fresnel sky reflection, sun sparkles and animated white shoreline foam.
+- **Atmosphere**: ACES Filmic tone mapping (exposure 1.12), warm directional sun with 2048² PCF soft shadows, sky/ground hemisphere + back & front fill lights, gradient sky dome and towering puffy cumulus clusters (instanced).
+- **Lush island**: vertex-tinted grass dome + improved sand & stone textures, 400 instanced grass tufts + 70 tall blades, ~110 instanced wildflowers in 10 clusters, 10 broadleaf trees + 7 palms, 28 bushes + 12 ferns, 19 terracotta boulders partly in the shallows, upgraded lighthouse (rock cliff, railing ring, finial), stone footpath + timber porch awning & glowing porch lantern.
+- **Avatar overhaul (`src/avatar.js`)**: smooth bob haircut + single-surface fringe, clean warm face (glossy eyes with double catchlights, blush, tiny nose highlight, gentle smile), seated straw hat with rolled brim & ribbon (zero gap), knit scarf, detailed shoes/socks; same rig API & walk/wave/sit/blink animation.
+- **Fixed 2 `THREE.PointLight`** (pier lantern + lighthouse beacon); `GLTFLoader` loaded through the `three/addons/` import map with a procedural fallback for every model key.
+
 ## Controls
 
 - **Desktop**: `WASD` / arrows move · drag to look · `Space` jump · `E` interact · `Q` wave · `I`/`B` bag · `C` codex · `Esc` cancel/exit
@@ -78,5 +86,6 @@ Deploys only to the existing Cloudflare Workers **Free** worker `little-island` 
 
 ## Project docs
 
+- `CREDITS.md` — CC0 3D asset credits, licenses, source URLs & sizes
 - `PROJECT_HANDOFF.md` — full planning / dev handoff, road map and `@myisle.club` launch checklist
 - `docs/monetization-plan.md` — hybrid monetization plan (free fixed-slot decor now; optional paid skins/seasonal packs later — **no payment gateway enabled**)

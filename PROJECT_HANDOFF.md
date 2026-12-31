@@ -311,7 +311,6 @@ Three.js를 CDN에서 불러오므로 인터넷 연결이 필요하다.
 - 수익화 계획 초안: `docs/monetization-plan.md` (결제 게이트웨이·실결제 없음)
 
 ## 16. 라이브 배포 & 검증 상태 (2026-12-30)
-
 - 배포: `CLOUDFLARE_API_TOKEN="$CLOUDFLARE_API_TOKEN" npx wrangler deploy` → https://little-island.ccrlcy.workers.dev
 - 검증 항목: `/api/health` phase `phase-e`, `/api/island/status?isle=` 응답에 `decor`, 정적 자산 SHA256 로컬=라이브 일치, `/privacy`·`/terms` 200
 - 라이브 WSS 통합 테스트: 주인 `set_decor` → `decor_updated` → status 반영 → 방문자 welcome에 decor 포함 → 방문자 `set_decor`는 `forbidden` → 잘못된 슬롯/아이템 무시 → `quick_chat`/`rate_limited`/`set_visibility` 회귀 정상
@@ -333,3 +332,13 @@ Three.js를 CDN에서 불러오므로 인터넷 연결이 필요하다.
 - [ ] 출시 전 스모크: `/api/health`, 방문자 초대 링크, 공개 범위 3모드, 신고/차단, 낚시·채집·농사·차·사색·뱃놀이, 꾸미기 슬롯 6종
 - [ ] `main` 브랜치 병합은 별도 승인 후에만 (현재까지 `little-island-prototype`만 사용)
 
+
+## 18. 비주얼 전면 리빌드 (2026-12-31) — CC0 GLB + 오션 셰이더 + 아바타
+
+- **에셋**: Quaternius **CC0-1.0** `.glb` 22종(총 ≈1.6 MB)을 `assets/models/`에 추가(나무 5종·야자 3종·덤불/베리·바위 3종·풀 2종·야생화·고사리·수련·`House_1` 오두막·`Dock_Long` 부두·`Boat` 나룻배). 출처·라이선스·바이트 표는 `CREDITS.md`. `src/assets.js`가 `three/addons/loaders/GLTFLoader.js`로 병렬 로드(실패 시 키별 절차적 폴백). `index.html` import map에 `three/addons/` 추가.
+- **바다**: 커스텀 GLSL 셰이더 — 해안을 따라 에메랄드-터콰이즈 얕은 물 글로우 → 세룰리언 → 코발트 심해, 다방향 유기적 물결 노멀, 얕은 물 카우스틱스, 프레넬 하늘 반사, 태양 스파클, 애니메이션 흰 거품. `scene.fog`·`uFogColor` 일치.
+- **조명/분위기**: ACES Filmic(노출 1.12), 2048² PCFSoft 그림자, 헤미스피어+뒤/앞 필 디렉셔널, 그라디언트 하늘돔, 인스턴스 구름 13클러스터(기둥형 적운). `THREE.PointLight`는 부두·등대 2개 유지.
+- **지형/식생**: 버텍스 컬러 잔디·모래 돔 + 개선 텍스처, `InstancedMesh` 풀 400개+긴 풀 70개, 야생화 ~110송이(10클러스터), 활엽수 10·야자 7, 덤불 28·고사리 12, 해안 테라코타 바위 19개, 수련, 돌 디딤길+오두막 현관 어닝·등불·화분, 등대 바위 절벽·난간 링·장식 꼭지, 새 부두(GLB `Dock_Long`)+랜턴 포스트/PointLight, 새 나룻배(GLB `Boat`)+노·좌석·랜턴.
+- **아바타(`src/avatar.js`)**: 매끄러운 보브 헤어+원피스 프린지, 큰 광택 눈·더블 캐치라이트·볼터치·작은 미소, 머리카락에 밀착된 밀짚모자(갭 0, 롤 브림·리본), 니트 스카프·신발·양말 디테일. 기존 리그 API·걷기/손흔들기/앉기/눈깜빡임 유지.
+- **좌표**: 오두막 앵커 `(-6.0, -3.6)`·스케일 1.9·전면 `frontZ=2.52`로 변경(`WORLD_ANCHORS.cottage`), 현관 등불·화환은 `src/decorations.js`에서 새 전면/문 위치에 맞춤. 나머지 상호작용 좌표·부두 `deckY=0.74`·6플롯 텃밭·반짝 벤치·뱃놀이 경로는 유지.
+- **QA**: `?qaCam=wide|face|hero|cottage` 읽기 전용 카메라 프리셋과 `window.__littleIsland.stats()`(draw calls/triangles/pointLights) 추가. 기본 신규 플레이어 시점은 `yaw=Math.PI`(오두막 마당을 바라보는 구도).

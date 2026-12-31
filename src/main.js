@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { createActivities } from "./activities.js";
+import { loadIslandAssets } from "./assets.js";
 import { createAmbientAudio } from "./audio.js";
 import { EMOTE_ICONS, EMOTE_LIST, SHIRT_PALETTE, createAvatarRig } from "./avatar.js";
 import { FISH_CATALOG, ITEMS_BY_ID, RARITY_TIERS } from "./catalog.js";
@@ -46,9 +47,18 @@ if (requestedIsland && requestedIsland === myIsland.islandId) {
 }
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2("#d9ece8", 0.0068);
+scene.fog = new THREE.FogExp2("#cfeaf2", 0.0048);
 
 const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.1, 260);
+// QA-only static camera presets (?qaCam=wide|face|hero) used for visual regression captures
+const qaCamMode = startupParams.get("qaCam");
+if (qaCamMode === "face") {
+  camera.fov = 40;
+  camera.updateProjectionMatrix();
+} else if (qaCamMode === "wide") {
+  camera.fov = 46;
+  camera.updateProjectionMatrix();
+}
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.8));
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -56,22 +66,36 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 1.12;
 document.body.prepend(renderer.domElement);
 
 // Warm sunlit daylight & soft grass bounce fill
-scene.add(new THREE.HemisphereLight("#eaf8ff", "#6e9163", 1.85));
-const sun = new THREE.DirectionalLight("#fff0cf", 2.55);
-sun.position.set(-28, 42, 18);
+scene.add(new THREE.HemisphereLight("#e8f7ff", "#7f9a6a", 1.08));
+const sun = new THREE.DirectionalLight("#ffeecb", 2.55);
+sun.position.set(-32, 36, 24);
 sun.castShadow = true;
-sun.shadow.mapSize.set(1536, 1536);
+sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.left = -42;
 sun.shadow.camera.right = 42;
 sun.shadow.camera.top = 42;
 sun.shadow.camera.bottom = -42;
-sun.shadow.bias = -0.0004;
-sun.shadow.normalBias = 0.03;
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 140;
+sun.shadow.bias = -0.0003;
+sun.shadow.normalBias = 0.035;
 scene.add(sun);
+// Soft cool sky fill from the back so foliage & roof backs never go murky
+const skyFill = new THREE.DirectionalLight("#bfe4ff", 0.42);
+skyFill.position.set(24, 20, -28);
+scene.add(skyFill);
+// Gentle warm front bounce so faces under hat brims stay bright & friendly
+const frontFill = new THREE.DirectionalLight("#fff4e2", 0.5);
+frontFill.position.set(8, 12, 28);
+scene.add(frontFill);
+
+// CC0 stylized GLB library (Quaternius · see CREDITS.md). Top-level await so the
+// world is built once with real models; individual failures fall back gracefully.
+const islandAssets = await loadIslandAssets();
 
 const {
   solidCircles,
@@ -80,7 +104,7 @@ const {
   getForageCooldown,
   petCat,
   updateWorldProps
-} = buildIslandWorld(scene);
+} = buildIslandWorld(scene, islandAssets);
 const decorSystem = createDecorSystem({ scene });
 const decorModal = document.querySelector("#decor-modal");
 const decorListEl = document.querySelector("#decor-list");
@@ -119,9 +143,9 @@ for (const obstacle of solidCircles) {
 avatar.position.y = getGroundHeight(avatar.position.x, avatar.position.z);
 scene.add(avatar);
 
-// Initialize camera smoothly behind the avatar
-let yaw = savedPos ? savedPos.yaw : 0;
-let pitch = 0.3;
+// Initialize camera smoothly behind the avatar (new islanders face the cottage meadow)
+let yaw = savedPos ? savedPos.yaw : Math.PI;
+let pitch = 0.14;
 let camDistance = 8.0;
 camera.position.set(
   avatar.position.x - Math.sin(yaw) * camDistance,
@@ -484,6 +508,7 @@ const activities = createActivities({
   avatar,
   localRig,
   store,
+  assets: islandAssets,
   onMessage: showMessage,
   registerSpot: (spot) => interactionSpots.push(spot),
   registerSolid: (circle) => solidCircles.push(circle)
@@ -1424,7 +1449,7 @@ renderer.domElement.addEventListener(
   "wheel",
   (e) => {
     e.preventDefault();
-    camDistance = clamp(camDistance + e.deltaY * 0.006, 4.8, 14.0);
+    camDistance = clamp(camDistance + e.deltaY * 0.006, 3.0, 14.0);
   },
   { passive: false }
 );
@@ -1713,6 +1738,20 @@ function update(dt, time) {
 
   camera.position.lerp(camTarget, 1 - Math.exp(-8 * dt));
   camera.lookAt(avatar.position.x, avatar.position.y + 1.25, avatar.position.z);
+
+  if (qaCamMode === "wide") {
+    camera.position.set(17, 27, 40);
+    camera.lookAt(-1.2, 0.2, -1.5);
+  } else if (qaCamMode === "face") {
+    camera.position.set(avatar.position.x, avatar.position.y + 1.52, avatar.position.z + 2.35);
+    camera.lookAt(avatar.position.x, avatar.position.y + 1.46, avatar.position.z);
+  } else if (qaCamMode === "hero") {
+    camera.position.set(avatar.position.x + 1.4, avatar.position.y + 2.0, avatar.position.z + 6.6);
+    camera.lookAt(avatar.position.x - 2.0, avatar.position.y + 1.15, avatar.position.z - 1.6);
+  } else if (qaCamMode === "cottage") {
+    camera.position.set(-4.6, 3.5, 4.4);
+    camera.lookAt(-6.0, 2.45, -1.0);
+  }
 }
 
 updateHudCounters();
@@ -1730,7 +1769,15 @@ window.__littleIsland = {
   farm: () => activities.getFarmState().plots,
   decor: () => decorSystem.getActive(),
   decorMeshCount,
-  isVisiting: () => isVisitingFriend
+  isVisiting: () => isVisitingFriend,
+  assetsLoaded: islandAssets.count,
+  assetsTotal: islandAssets.expected,
+  stats: () => ({
+    calls: renderer.info.render.calls,
+    triangles: renderer.info.render.triangles,
+    pointLights: scene.children.filter((o) => o.isPointLight).length +
+      (() => { let n = 0; scene.traverse((o) => { if (o.isPointLight) n++; }); return n; })()
+  })
 };
 
 let last = performance.now();

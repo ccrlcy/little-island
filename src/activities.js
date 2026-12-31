@@ -68,6 +68,7 @@ export function createActivities({
   avatar,
   localRig,
   store,
+  assets = null,
   onMessage,
   registerSpot,
   registerSolid
@@ -474,68 +475,87 @@ export function createActivities({
 
   const hullMat = stdMat("#8c5c39", 0.9);
   const hullTrim = stdMat("#b68155", 0.86);
-  const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.68, 2.7, 12), hullMat);
-  hull.rotation.x = Math.PI / 2;
-  hull.scale.set(1.06, 1, 0.56);
-  hull.position.y = 0.14;
-  hull.castShadow = true;
-  hull.receiveShadow = true;
-  boat.add(hull);
+  const hasRowboatGlb = Boolean(assets && assets.has("rowboat"));
+  if (hasRowboatGlb) {
+    // CC0 Quaternius rowboat hull (recolored warm timber), seated so rim ≈ 0.48
+    const hullModel = assets.instantiate("rowboat", {
+      scale: 0.34,
+      x: 0,
+      y: -0.2,
+      z: -0.04,
+      anchorBottom: true,
+      tint: { DarkWood: "#8a5a35", Wood: "#b47a4a" }
+    });
+    boat.add(hullModel);
+  } else {
+    const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.68, 2.7, 12), hullMat);
+    hull.rotation.x = Math.PI / 2;
+    hull.scale.set(1.06, 1, 0.56);
+    hull.position.y = 0.14;
+    hull.castShadow = true;
+    hull.receiveShadow = true;
+    boat.add(hull);
 
-  const boatFloor = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.08, 2.05), hullTrim);
-  boatFloor.position.y = 0.24;
-  boatFloor.receiveShadow = true;
-  boat.add(boatFloor);
-
-  for (const side of [-1, 1]) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 2.32), woodTrim);
-    rail.position.set(side * 0.72, 0.41, 0);
-    rail.castShadow = true;
-    boat.add(rail);
+    const boatFloor = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.08, 2.05), hullTrim);
+    boatFloor.position.y = 0.24;
+    boatFloor.receiveShadow = true;
+    boat.add(boatFloor);
   }
-  for (const bz of [-0.28, 0.38]) {
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.1, 0.4), hullTrim);
-    seat.position.set(0, 0.4, bz);
+
+  if (!hasRowboatGlb) {
+    for (const side of [-1, 1]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 2.32), woodTrim);
+      rail.position.set(side * 0.72, 0.41, 0);
+      rail.castShadow = true;
+      boat.add(rail);
+    }
+  }
+  // Cozy wooden bench seats across the hull
+  for (const bz of [-0.42, 0.36]) {
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.09, 0.34), woodTrim);
+    seat.position.set(0, 0.385, bz);
     seat.castShadow = true;
     boat.add(seat);
   }
   // Bow post & emissive lantern (no extra PointLight)
-  const bowPost = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.58, 7), hullMat);
-  bowPost.position.set(0, 0.56, 1.12);
+  const bowPost = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.56, 7), hullMat);
+  bowPost.position.set(0, 0.62, 1.2);
   boat.add(bowPost);
   const bowLantern = new THREE.Mesh(
     new THREE.SphereGeometry(0.115, 10, 8),
-    stdMat("#fff1c1", 0.3, { emissive: "#ffc966", emissiveIntensity: 1.25 })
+    stdMat("#fff1c1", 0.3, { emissive: "#ffc966", emissiveIntensity: 1.35 })
   );
-  bowLantern.position.set(0, 0.87, 1.12);
+  bowLantern.position.set(0, 0.94, 1.2);
   boat.add(bowLantern);
-  // Tail stripe
+  // Tail stripe accent across the stern
   const sternBand = new THREE.Mesh(
-    new THREE.BoxGeometry(1.2, 0.08, 0.06),
-    stdMat("#d46653", 0.8, { emissive: "#8f2e21", emissiveIntensity: 0.1 })
+    new THREE.BoxGeometry(1.06, 0.08, 0.06),
+    stdMat("#d46653", 0.8, { emissive: "#8f2e21", emissiveIntensity: 0.14 })
   );
-  sternBand.position.set(0, 0.47, -1.16);
+  sternBand.position.set(0, 0.42, -1.36);
   boat.add(sternBand);
-  // Stern & bow transom boards give the rowboat a finished wooden silhouette
-  const sternBoard = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.46, 0.1), hullTrim);
-  sternBoard.position.set(0, 0.3, -1.3);
-  sternBoard.rotation.x = 0.12;
-  sternBoard.castShadow = true;
-  boat.add(sternBoard);
-  addBox(sternBoard, [1.2, 0.09, 0.14], [0, 0.24, -0.02], woodTrim);
-  const bowBoard = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.4, 0.1), hullTrim);
-  bowBoard.position.set(0, 0.31, 1.3);
-  bowBoard.rotation.x = -0.14;
-  bowBoard.castShadow = true;
-  boat.add(bowBoard);
+  if (!hasRowboatGlb) {
+    const sternBoard = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.46, 0.1), hullTrim);
+    sternBoard.position.set(0, 0.3, -1.3);
+    sternBoard.rotation.x = 0.12;
+    sternBoard.castShadow = true;
+    boat.add(sternBoard);
+    addBox(sternBoard, [1.2, 0.09, 0.14], [0, 0.24, -0.02], woodTrim);
+    const bowBoard = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.4, 0.1), hullTrim);
+    bowBoard.position.set(0, 0.31, 1.3);
+    bowBoard.rotation.x = -0.14;
+    bowBoard.castShadow = true;
+    boat.add(bowBoard);
+  }
 
   const rowOars = [];
   for (const side of [-1, 1]) {
     const pivot = new THREE.Group();
-    pivot.position.set(side * 0.78, 0.45, 0.02);
+    pivot.position.set(side * 0.7, 0.43, 0.02);
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.45, 6), woodTrim);
     shaft.rotation.z = side * (Math.PI / 2 - 0.32);
     shaft.position.set(side * 0.52, -0.16, 0);
+    shaft.castShadow = true;
     pivot.add(shaft);
     const blade = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.04, 0.14), hullTrim);
     blade.rotation.z = side * (Math.PI / 2 - 0.32);
@@ -1055,7 +1075,7 @@ export function createActivities({
 
       const sinH = Math.sin(boat.rotation.y);
       const cosH = Math.cos(boat.rotation.y);
-      avatar.position.set(bx - sinH * 0.12, boat.position.y + 0.33, bz - cosH * 0.12);
+      avatar.position.set(bx - sinH * 0.12, boat.position.y + 0.16, bz - cosH * 0.12);
       avatar.rotation.y = boat.rotation.y;
       applySitPose("row");
 
