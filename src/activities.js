@@ -675,7 +675,7 @@ export function createActivities({
     savePreMode();
     mode = "tea";
     document.body.classList.add("tea-mode");
-    avatar.position.set(tbAnchor.x, tbY + 0.4, tbAnchor.z);
+    avatar.position.set(tbAnchor.x, tbY + (localRig.seatLift?.tea ?? 0.4), tbAnchor.z);
     avatar.rotation.y = tbAnchor.rotY;
     steamGroup.visible = true;
     tea = { durationMin: 5, remaining: 300, done: false };
@@ -732,7 +732,7 @@ export function createActivities({
     savePreMode();
     mode = "reflect";
     document.body.classList.add("contemplating");
-    avatar.position.set(rbAnchor.x, rbY + 0.44, rbAnchor.z);
+    avatar.position.set(rbAnchor.x, rbY + (localRig.seatLift?.reflect ?? 0.44), rbAnchor.z);
     avatar.rotation.y = rbAnchor.rotY;
     if (reflectInput) reflectInput.value = loadReflectionNote();
     reflectBar?.classList.add("open");
@@ -1075,7 +1075,11 @@ export function createActivities({
 
       const sinH = Math.sin(boat.rotation.y);
       const cosH = Math.cos(boat.rotation.y);
-      avatar.position.set(bx - sinH * 0.12, boat.position.y + 0.16, bz - cosH * 0.12);
+      avatar.position.set(
+        bx - sinH * 0.12,
+        boat.position.y + (localRig.seatLift?.row ?? 0.16),
+        bz - cosH * 0.12
+      );
       avatar.rotation.y = boat.rotation.y;
       applySitPose("row");
 

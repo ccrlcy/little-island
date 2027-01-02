@@ -17,7 +17,7 @@ Four private little islands to belong to, five slow-living activities, and a han
 
 ### Island & avatar (Phase A)
 - Three.js WebGL island: shader ocean with sun sparkles, shoreline foam, sky dome, procedural sand/grass/wood textures
-- 2.5-head-ratio cozy avatar (straw hat, scarf, backpack, blinking), 3rd-person orbit camera
+- Rigged 3D explorer avatar (`assets/models/characters/little-island-explorer.glb`, 65-bone Mixamo skeleton driven procedurally in `src/explorerRig.js`; original procedural 2.5-head-ratio avatar kept as automatic fallback), 3rd-person orbit camera
 - Keyboard (WASD/arrows), mobile virtual joystick + touch-drag look
 - Palm & broadleaf trees, plank cottage with windows/porch/bench, rope-wrapped fishing pier with warm lantern, hillside lighthouse
 - Circling seagulls, meadow butterflies, island cat, fluffy clouds
@@ -62,6 +62,14 @@ Four private little islands to belong to, five slow-living activities, and a han
 - **Lush island**: vertex-tinted grass dome + improved sand & stone textures, 400 instanced grass tufts + 70 tall blades, ~110 instanced wildflowers in 10 clusters, 10 broadleaf trees + 7 palms, 28 bushes + 12 ferns, 19 terracotta boulders partly in the shallows, upgraded lighthouse (rock cliff, railing ring, finial), stone footpath + timber porch awning & glowing porch lantern.
 - **Avatar overhaul (`src/avatar.js`)**: smooth bob haircut + single-surface fringe, clean warm face (glossy eyes with double catchlights, blush, tiny nose highlight, gentle smile), seated straw hat with rolled brim & ribbon (zero gap), knit scarf, detailed shoes/socks; same rig API & walk/wave/sit/blink animation.
 - **Fixed 2 `THREE.PointLight`** (pier lantern + lighthouse beacon); `GLTFLoader` loaded through the `three/addons/` import map with a procedural fallback for every model key.
+
+## Rigged explorer avatar — v3 (2027-01-02)
+- **Main character**: `assets/models/characters/little-island-explorer.glb` — straw-hat explorer boy on a 65-joint Mixamo skeleton (Tripo H3.5 → 80k retopo → auto-rig, original IP). Optimized for the web: 8.86 MB → **1.31 MB** (2K textures as WebP q88, geometry Draco `KHR_draco_mesh_compression`).
+- **No baked clips → `src/explorerRig.js`**: a lightweight bone puppeteer re-aims 15 Mixamo bones every frame for idle breathing, walk cycle, emote wave, fishing rod hold and seated poses (tea / reflection / rowing), so there is no T-pose.
+- **Scale & grounding**: GLB is 0.98 m tall → placed at ×2.0 (1.96 m) with soles on local y = 0, same proportion as the previous avatar (camera look-at, nametag and bubble heights follow).
+- **Fallback**: `src/character.js` clones the explorer rig when the GLB loads; if it fails (CDN/decoder error, corrupt file) the page silently uses the original procedural avatar from `src/avatar.js`. Force it with `?character=procedural`.
+- **QA camera**: `?qaCam=explorer` shows a 3/4 full-body portrait used for visual regression.
+- Loading the Draco mesh uses the Three.js r180 Draco decoder from the same jsDelivr CDN as Three itself (`DRACOLoader`).
 
 ## Controls
 
