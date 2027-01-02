@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { createActivities } from "./activities.js";
 import { loadIslandAssets } from "./assets.js";
 import { createAmbientAudio } from "./audio.js";
-import { EMOTE_ICONS, EMOTE_LIST, SHIRT_PALETTE, createAvatarRig } from "./avatar.js";
+import { EMOTE_ICONS, EMOTE_LIST, SHIRT_PALETTE } from "./avatar.js";
+import { createAvatarRig, getCharacterInfo, initCharacter } from "./character.js";
 import { FISH_CATALOG, ITEMS_BY_ID, RARITY_TIERS } from "./catalog.js";
 import { DECOR_SLOTS, createDecorSystem, sanitizeDecor } from "./decorations.js";
 import { createFishingSystem } from "./fishing.js";
@@ -55,6 +56,9 @@ const qaCamMode = startupParams.get("qaCam");
 if (qaCamMode === "face") {
   camera.fov = 40;
   camera.updateProjectionMatrix();
+} else if (qaCamMode === "explorer") {
+  camera.fov = 38;
+  camera.updateProjectionMatrix();
 } else if (qaCamMode === "wide") {
   camera.fov = 46;
   camera.updateProjectionMatrix();
@@ -96,6 +100,8 @@ scene.add(frontFill);
 // CC0 stylized GLB library (Quaternius · see CREDITS.md). Top-level await so the
 // world is built once with real models; individual failures fall back gracefully.
 const islandAssets = await loadIslandAssets();
+// Rigged explorer GLB avatar (falls back to the procedural avatar in avatar.js)
+await initCharacter();
 
 const {
   solidCircles,
@@ -1748,6 +1754,10 @@ function update(dt, time) {
   } else if (qaCamMode === "hero") {
     camera.position.set(avatar.position.x + 1.4, avatar.position.y + 2.0, avatar.position.z + 6.6);
     camera.lookAt(avatar.position.x - 2.0, avatar.position.y + 1.15, avatar.position.z - 1.6);
+  } else if (qaCamMode === "explorer") {
+    // Three-quarter full-body portrait of the rigged explorer
+    camera.position.set(avatar.position.x + 0.62, avatar.position.y + 1.35, avatar.position.z + 4.0);
+    camera.lookAt(avatar.position.x, avatar.position.y + 0.98, avatar.position.z);
   } else if (qaCamMode === "cottage") {
     camera.position.set(-4.6, 3.5, 4.4);
     camera.lookAt(-6.0, 2.45, -1.0);
@@ -1772,6 +1782,10 @@ window.__littleIsland = {
   isVisiting: () => isVisitingFriend,
   assetsLoaded: islandAssets.count,
   assetsTotal: islandAssets.expected,
+  character: () => ({
+    ...getCharacterInfo(),
+    ...(localRig.info ? localRig.info() : { kind: "procedural" })
+  }),
   stats: () => ({
     calls: renderer.info.render.calls,
     triangles: renderer.info.render.triangles,

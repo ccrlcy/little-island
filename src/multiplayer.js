@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { createAvatarRig } from "./avatar.js";
+import { createAvatarRig } from "./character.js";
 
 function lerpAngle(current, target, factor) {
   let diff = ((target - current + Math.PI) % (Math.PI * 2)) - Math.PI;

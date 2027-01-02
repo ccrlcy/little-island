@@ -19,7 +19,7 @@ export const EMOTE_LIST = [
 
 export const EMOTE_ICONS = Object.fromEntries(EMOTE_LIST.map((e) => [e.id, e.icon]));
 
-function createNametagSprite(nickname) {
+export function createNametagSprite(nickname) {
   const canvas = document.createElement("canvas");
   canvas.width = 256;
   canvas.height = 64;
@@ -98,7 +98,7 @@ function wrapTextLines(ctx, text, maxWidth, maxLines = 2) {
   return lines.slice(0, maxLines);
 }
 
-function createSpeechBubbleSprite(yOffset = 3.28) {
+export function createSpeechBubbleSprite(yOffset = 3.28) {
   const canvas = document.createElement("canvas");
   canvas.width = 360;
   canvas.height = 140;
